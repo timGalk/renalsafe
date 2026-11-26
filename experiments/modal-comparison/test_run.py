@@ -54,6 +54,8 @@ class ReportTest(unittest.TestCase):
             self.assertEqual(run.band_agreement([record(tmp, 'x', 'none'), record(tmp, 'y', 'none')], ['x', 'y'])
                              ['none']['pairwise_jaccard'], {'x vs y': None})
             self.assertEqual(report['band_agreement']['rpl-4282']['majority_bands'], ['26.. ml/min'])
+            matrix = run.outcome_matrix(runs, ['a', 'b'])
+            self.assertIn('| b | ✓ | T | ✗ |', matrix)
             with (out / 'blind_review.csv').open() as handle:
                 rows = list(csv.DictReader(handle))
             self.assertEqual(len(rows), 4)
@@ -77,3 +79,25 @@ class CostTest(unittest.TestCase):
         self.assertIsNone(run.request_cost(usage, None))
         model = {'settings': {'max_tokens': 32768}, 'price_usd_per_mtok': price}
         self.assertAlmostEqual(run.ceiling(model), (40000 * 0.15 + 32768 * 0.50) / 1e6)
+
+
+class CombineTest(unittest.TestCase):
+    def test_repeats_renumbered_across_comparisons(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dirs = []
+            for name in ['first', 'second']:
+                d = Path(tmp) / name
+                d.mkdir()
+                runs = [record(d, 'a', 'rpl-4282', bands=['26'])]
+                (d / 'runs.json').write_text(json.dumps(runs))
+                (d / 'models.json').write_text(json.dumps({'models': [{'label': 'a'}]}))
+                (d / 'documents.json').write_text(json.dumps({'documents': [{'product_id': 'rpl-4282'}]}))
+                dirs.append(d)
+            original = run.ROOT
+            run.ROOT = Path(tmp)
+            try:
+                run.combine(dirs, 'test')
+            finally:
+                run.ROOT = original
+            merged = json.loads((Path(tmp) / 'outputs/modal-comparison/combined-test/runs.json').read_text())
+            self.assertEqual([(r['repeat'], r['source_comparison']) for r in merged], [(1, 'first'), (2, 'second')])

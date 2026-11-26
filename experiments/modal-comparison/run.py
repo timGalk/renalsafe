@@ -387,6 +387,9 @@ def build_report(out, seed=2026):
         v2 = m['v2']
         lines.append(f'| {label} | {m["valid_output_rate"]} | {v2["valid_output_rate"]} | {v2["banded_findings"]} | '
                      f'{v2["formable_candidates"]} | {", ".join(v2["meronem_checks_passed"]) or "–"} | {v2["outcomes"]} |')
+    lines += ['', '## Outcome per document and repeat, v1', ''] + outcome_matrix(runs, labels)
+    lines += ['', '## Outcome per document and repeat, v2', ''] + outcome_matrix(
+        runs, labels, lambda r: (r.get('validator_v2') or {}).get('outcome', r['outcome']))
     for title, agreement in [('## Band agreement, v1 (consistency, not correctness)', report['band_agreement']),
                              ('## Band agreement, v2', report['band_agreement_v2'])]:
         lines += ['', title, '']
@@ -396,6 +399,22 @@ def build_report(out, seed=2026):
     lines += [f'- {item}' for item in report['limitations']]
     (out / 'report.md').write_text('\n'.join(lines) + '\n')
     print('\n'.join(lines))
+
+
+OUTCOME_CODES = {'ok': '✓', 'invalid_output': '✗', 'malformed_output': 'M', 'truncated': 'T',
+                 'timeout': 'O', 'http_error': 'E', 'provider_error': 'E', 'connection_error': 'E', 'canceled': 'E'}
+
+
+def outcome_matrix(runs, labels, outcome=lambda r: r['outcome']):
+    """Markdown table: one row per model, one cell per document with each repeat's outcome."""
+    docs = list(dict.fromkeys(r['product_id'] for r in runs))
+    cells = defaultdict(list)
+    for r in sorted(runs, key=lambda r: r['repeat']):
+        cells[r['label'], r['product_id']].append(OUTCOME_CODES.get(outcome(r), '?'))
+    lines = ['| Model | ' + ' | '.join(docs) + ' |', '|---|' + '---|' * len(docs)]
+    for label in labels:
+        lines.append(f'| {label} | ' + ' | '.join(''.join(cells[label, d]) or '–' for d in docs) + ' |')
+    return lines + ['', '✓ valid · ✗ rejected by validator · M malformed JSON · T truncated at output cap · O timeout · E provider/HTTP error']
 
 
 def agreement_lines(agreement):
@@ -410,6 +429,28 @@ def agreement_lines(agreement):
                      f'over {len(scored)} pair(s); bands by model: '
                      + '; '.join(f'{label} {sorted(b) or "none"}' for label, b in a['bands_by_model'].items()))
     return lines
+
+
+def combine(sources, name):
+    """Merge saved comparisons into one report; repeats are renumbered per model and document."""
+    out = ROOT / 'outputs' / 'modal-comparison' / f'combined-{name}'
+    out.mkdir(parents=True, exist_ok=True, mode=0o700)
+    runs, models, documents, count = [], {}, {}, Counter()
+    for source in sources:
+        source = Path(source).resolve()
+        for m in json.loads((source / 'models.json').read_text())['models']:
+            models.setdefault(m['label'], m)
+        for d in json.loads((source / 'documents.json').read_text())['documents']:
+            documents.setdefault(d['product_id'], d)
+        for r in sorted(json.loads((source / 'runs.json').read_text()), key=lambda r: r['repeat']):
+            count[r['label'], r['product_id']] += 1
+            runs.append({**r, 'source_repeat': r['repeat'], 'repeat': count[r['label'], r['product_id']],
+                         'source_comparison': source.name})
+    (out / 'models.json').write_text(json.dumps({'models': list(models.values())}, indent=2) + '\n')
+    (out / 'documents.json').write_text(json.dumps({'documents': list(documents.values())}, indent=2) + '\n')
+    (out / 'runs.json').write_text(json.dumps(runs, indent=2) + '\n')
+    (out / 'sources.json').write_text(json.dumps([Path(s).resolve().name for s in sources], indent=2) + '\n')
+    build_report(out)
 
 
 def rediagnose(out):
@@ -434,6 +475,8 @@ def main():
     parser.add_argument('--seed', type=int, default=2026, help='Shuffle seed for the blinded review sheet.')
     parser.add_argument('--dry-run', action='store_true', help='Print the plan and request count without calling Modal.')
     parser.add_argument('--check', action='store_true', help='Send one tiny request per model to test the connection.')
+    parser.add_argument('--combine', nargs='+', metavar='DIR', help='Merge saved comparisons (already re-scored) into one report.')
+    parser.add_argument('--name', default='all', help='Name for --combine output (outputs/modal-comparison/combined-NAME).')
     parser.add_argument('--report', metavar='DIR', help='Rebuild the report from an existing output directory; no requests.')
     args = parser.parse_args()
     if not 1 <= args.repeats <= 5:
@@ -446,6 +489,9 @@ def main():
                   if m.get('price_usd_per_mtok')} if models_path.exists() else {}
         total, unpriced = spent(labels)
         print(f'Spent on saved comparison runs: ${total:.4f}' + (f' (+{unpriced} unpriced requests)' if unpriced else ''))
+        return 0
+    if args.combine:
+        combine(args.combine, args.name)
         return 0
     if args.report:
         out = Path(args.report).resolve()
