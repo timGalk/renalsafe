@@ -493,6 +493,78 @@ def combine(sources, name):
     build_report(out)
 
 
+GOLD_KINDS = {'banded_regimen', 'dialysis', 'no_adjustment', 'recommendation_absent', 'contraindicated', 'caution_monitoring'}
+
+
+def check_gold(directory=HERE / 'gold'):
+    """Format check for filled gold labels; it does not judge clinical correctness."""
+    import re
+    documents = {row['product_id']: row for row in csv.DictReader((directory / 'gold_documents.csv').open(encoding='utf-8'))}
+    texts, page_counts = {}, {}
+    manifest = {d['product_id']: d for d in json.loads((ROOT / 'data/sources/pl-2026-11-09/manifest.json').read_text())['documents']}
+    for product in documents:
+        text = (ROOT / 'data/sources/pl-2026-11-09' / manifest[product]['text_path']).read_text(encoding='utf-8')
+        texts[product] = ' '.join(text.split())
+        page_counts[product] = manifest[product]['physical_page_count']
+    problems, filled = [], Counter()
+    number = re.compile(r'^(0|[1-9][0-9]*)(\.[0-9]+)?$')
+    for line, row in enumerate(csv.DictReader((directory / 'gold_regimens.csv').open(encoding='utf-8')), 2):
+        where = f'gold_regimens.csv line {line} ({row["product_id"]} #{row["regimen_id"]})'
+        if not row['kind'].strip():
+            if any(v.strip() for k, v in row.items() if k not in ('product_id', 'regimen_id')):
+                problems.append(f'{where}: values filled but kind is empty')
+            continue
+        filled[row['product_id']] += 1
+        if row['product_id'] not in documents:
+            problems.append(f'{where}: unknown product_id')
+            continue
+        if row['kind'] not in GOLD_KINDS:
+            problems.append(f'{where}: kind must be one of {sorted(GOLD_KINDS)}')
+        for side, allowed in [('lower', {'', '>', '>='}), ('upper', {'', '<', '<='})]:
+            value, op = row[f'{side}_value'].strip(), row[f'{side}_operator'].strip()
+            if op not in allowed:
+                problems.append(f'{where}: {side}_operator must be one of {sorted(allowed - {""})} or blank')
+            if value and not number.match(value):
+                problems.append(f'{where}: {side}_value must be a plain number with a decimal point')
+            if op and not value:
+                problems.append(f'{where}: {side}_operator without {side}_value')
+        for field in ['dose_value', 'interval_value']:
+            if row[field].strip() and not number.match(row[field].strip()):
+                problems.append(f'{where}: {field} must be a plain number with a decimal point')
+        lo, hi = row['lower_value'].strip(), row['upper_value'].strip()
+        if lo and hi and number.match(lo) and number.match(hi) and float(lo) > float(hi):
+            problems.append(f'{where}: lower_value must not exceed upper_value (write 31 and 50 for a printed "50-31")')
+        if row['kind'] == 'banded_regimen':
+            if not (lo or hi):
+                problems.append(f'{where}: banded_regimen needs a lower or upper value')
+            if not row['printed_as'].strip():
+                problems.append(f'{where}: banded_regimen needs printed_as')
+            if not (row['dose_text'].strip() or row['dose_value'].strip() or row['interval_value'].strip()):
+                problems.append(f'{where}: banded_regimen needs a dose or an interval')
+        page = row['page'].strip()
+        if not page.isdigit() or not 1 <= int(page) <= page_counts[row['product_id']]:
+            problems.append(f'{where}: page must be a physical page between 1 and {page_counts[row["product_id"]]}')
+        quote = ' '.join(row['source_quote'].split())
+        if not quote:
+            problems.append(f'{where}: source_quote is required')
+        elif quote not in texts[row['product_id']]:
+            problems.append(f'{where}: source_quote not found in the pinned PDF text (copy a shorter exact fragment)')
+        if row['confidence'].strip() not in {'high', 'medium', 'low'}:
+            problems.append(f'{where}: confidence must be high, medium or low')
+    for product, doc in documents.items():
+        if doc['has_renal_adjustment'].strip() not in {'yes', 'no', 'unclear', ''}:
+            problems.append(f'gold_documents.csv {product}: has_renal_adjustment must be yes, no or unclear')
+        declared = doc['regimen_rows'].strip()
+        if declared and declared != str(filled[product]):
+            problems.append(f'gold_documents.csv {product}: regimen_rows says {declared}, {filled[product]} rows are filled')
+    labelled = sum(1 for p in documents if filled[p] or documents[p]['has_renal_adjustment'].strip())
+    print(f'{labelled}/{len(documents)} documents labelled, {sum(filled.values())} regimen rows filled.')
+    for problem in problems:
+        print('  -', problem)
+    print('No format problems.' if not problems else f'{len(problems)} problem(s).')
+    return 1 if problems else 0
+
+
 def rediagnose(out):
     """Re-apply the Go per-finding diagnostic to saved answers; no requests."""
     env = dict(os.environ, RENALSAFE_COMPARISON_REDIAGNOSE=str(out))
@@ -517,6 +589,7 @@ def main():
     parser.add_argument('--check', action='store_true', help='Send one tiny request per model to test the connection.')
     parser.add_argument('--combine', nargs='+', metavar='DIR', help='Merge saved comparisons (already re-scored) into one report.')
     parser.add_argument('--name', default='all', help='Name for --combine output (outputs/modal-comparison/combined-NAME).')
+    parser.add_argument('--check-gold', action='store_true', help='Check the format of the gold labels in gold/.')
     parser.add_argument('--report', metavar='DIR', help='Rebuild the report from an existing output directory; no requests.')
     args = parser.parse_args()
     if not 1 <= args.repeats <= 5:
@@ -530,6 +603,8 @@ def main():
         total, unpriced = spent(labels)
         print(f'Spent on saved comparison runs: ${total:.4f}' + (f' (+{unpriced} unpriced requests)' if unpriced else ''))
         return 0
+    if args.check_gold:
+        return check_gold()
     if args.combine:
         combine(args.combine, args.name)
         return 0

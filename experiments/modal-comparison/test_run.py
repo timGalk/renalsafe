@@ -1,5 +1,7 @@
 """Offline checks for the comparison report; no Modal requests."""
+import contextlib
 import csv
+import io
 import json
 import tempfile
 import unittest
@@ -101,3 +103,30 @@ class CombineTest(unittest.TestCase):
                 run.ROOT = original
             merged = json.loads((Path(tmp) / 'outputs/modal-comparison/combined-test/runs.json').read_text())
             self.assertEqual([(r['repeat'], r['source_comparison']) for r in merged], [(1, 'first'), (2, 'second')])
+
+
+class GoldTest(unittest.TestCase):
+    def test_empty_template_passes_and_bad_rows_are_reported(self):
+        self.assertEqual(run.check_gold(), 0)
+        with tempfile.TemporaryDirectory() as tmp:
+            gold = Path(tmp)
+            (gold / 'gold_documents.csv').write_text((run.HERE / 'gold/gold_documents.csv').read_text(encoding='utf-8'), encoding='utf-8')
+            rows = (run.HERE / 'gold/gold_regimens.csv').read_text(encoding='utf-8').splitlines()
+            header = rows[0].split(',')
+            good = dict.fromkeys(header, '')
+            good.update(product_id='rpl-4282', regimen_id='1', kind='banded_regimen', lower_value='26', upper_value='50',
+                        printed_as='26-50', dose_text='jedna dawka jednostkowa', interval_value='12', interval_unit='godzin',
+                        section='4.2', page='3', source_quote='26-50 jedna dawka jednostkowa', confidence='high')
+            bad = dict(good, regimen_id='2', lower_value='50', upper_value='31', upper_operator='>', page='99',
+                       source_quote='not in the document', confidence='sure')
+            with (gold / 'gold_regimens.csv').open('w', newline='', encoding='utf-8') as handle:
+                writer = csv.DictWriter(handle, header)
+                writer.writeheader()
+                writer.writerows([good, bad])
+            buffer = io.StringIO()
+            with contextlib.redirect_stdout(buffer):
+                self.assertEqual(run.check_gold(gold), 1)
+            output = buffer.getvalue()
+            self.assertNotIn('#1)', output)
+            for message in ['upper_operator', 'lower_value must not exceed', 'page must be', 'source_quote not found', 'confidence']:
+                self.assertIn(message, output)

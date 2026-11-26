@@ -1,0 +1,8 @@
+product_id,active_substance,product,pdf,pdf_sha256,pages_4_2,renal_pages_4_2,pages_4_4,pages_5_2,has_renal_adjustment,regimen_rows,annotator,labelled_on,notes
+rpl-4282,meropenem,Meronem 1 g,data/sources/pl-2026-11-09/rpl-4282.pdf,3c4ffb78fa8188f3bda9f111e4546aa18717dfcb8f92d7cb8371144b57d988f4,2-3,"2, 3",3-5,10-12,,,,,
+rpl-24542,ceftazidime,Ceftazidime Kabi 1000 mg,data/sources/pl-2026-11-09/rpl-24542.pdf,7285d9aebf69150e112e8ebe90f7b2a507ec352a69cb1a594ea8c3a53892afbf,2-6,2-6,6-7,12-13,,,,,
+rpl-2112,vancomycin,Edicin 1 g,data/sources/pl-2026-11-09/rpl-2112.pdf,cdf8db76f0ae773a45ff18d882bf25fa14fcc9e4f818c4de8886aaf8ce4ec39a,2-5,2-5,6-9,14-16,,,,,
+rpl-1036,amikacin,Biodacyna 250 mg/ml,data/sources/pl-2026-11-09/rpl-1036.pdf,afe77bcfe4b585efc4940b1f14da234b0d3981b54fe6e6753ac39bb05a0a5597,1-4,2-4,4-7,11,,,,,
+rpl-39270,tramadol,Tramadol Krka 100 mg/ml,data/sources/pl-2026-11-09/rpl-39270.pdf,2a20cb709c1add0de69eb32cb39ae3598391189c051becb0d2cb3dcd1e71bdd4,1-5,"3, 4",5-7,14-15,,,,,
+rpl-36542,linezolid,Linezolid Eugia 2 mg/mL,data/sources/pl-2026-11-09/rpl-36542.pdf,b2d121bc75499e6e87fb159ec0d7515305c37571a82c758fcb049e69456f142a,2-3,"2, 3",3-7,14-16,,,,,
+rpl-1905,digoxin,DIGOXIN WZF 250 micrograms,data/sources/pl-2026-11-09/rpl-1905.pdf,cfdd321345fde133bf4276e21fe0a8a6e9672279163ea2443b9944490888e281,1-4,1-3,4-6,11-12,,,,,
