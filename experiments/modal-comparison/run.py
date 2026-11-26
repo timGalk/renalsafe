@@ -2,7 +2,8 @@
 """Compare Modal-hosted models on ChPL rule extraction and candidate formation.
 
 Makes one paid request per model, document and repeat; no automatic retries.
-Reads only the MODAL_* keys named in the model config from the ignored .env and
+Reads only the MODAL_* keys named in the model config (or the MODAL_PROXY_TOKEN_ID
+and MODAL_PROXY_TOKEN_SECRET pair) from the ignored .env and
 never prints them. Creates no database rules; drafts stay offline and PENDING.
 """
 import argparse
@@ -13,6 +14,9 @@ import random
 import shlex
 import subprocess
 import sys
+import time
+import urllib.error
+import urllib.request
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -39,6 +43,55 @@ def load_dotenv(names):
     return env
 
 
+def modal_env(models):
+    """Environment with each model's token; MODAL_API_KEY may come from a proxy ID/secret pair."""
+    key_names = {m.get('api_key_env') or 'MODAL_API_KEY' for m in models}
+    proxy = {'MODAL_PROXY_TOKEN_ID', 'MODAL_PROXY_TOKEN_SECRET'}
+    env = os.environ.copy()
+    for name, value in load_dotenv(key_names | proxy).items():
+        env.setdefault(name, value)
+    if not env.get('MODAL_API_KEY') and all(env.get(name) for name in proxy):
+        env['MODAL_API_KEY'] = f"{env['MODAL_PROXY_TOKEN_ID']}.{env['MODAL_PROXY_TOKEN_SECRET']}"
+    missing = sorted(name for name in key_names if not env.get(name))
+    if missing:
+        raise SystemExit(f'{", ".join(missing)} missing; add the Modal token(s) to the ignored .env file '
+                         '(or MODAL_PROXY_TOKEN_ID and MODAL_PROXY_TOKEN_SECRET).')
+    return env, key_names
+
+
+def check_connection(models, env):
+    """One tiny request per model; prints status, model and latency, never the token."""
+    failed = 0
+    for m in models:
+        token = env[m.get('api_key_env') or 'MODAL_API_KEY']
+        url = m['endpoint'].rstrip('/')
+        if not url.endswith('/chat/completions'):
+            url = url.removesuffix('/v1') + '/v1/chat/completions'
+        body = {**m.get('settings', {}), 'model': m['model'], 'stream': False, 'max_tokens': 64,
+                'messages': [{'role': 'user', 'content': 'Reply with exactly: OK'}]}
+        request = urllib.request.Request(url, json.dumps(body).encode(), method='POST', headers={
+            'Content-Type': 'application/json', 'Accept': 'application/json', 'Authorization': f'Bearer {token}'})
+        started = time.monotonic()
+        try:
+            with urllib.request.urlopen(request, timeout=300) as response:
+                data = json.loads(response.read())
+            choice = data['choices'][0]
+            print(f'{m["label"]}: HTTP 200 in {time.monotonic() - started:.1f}s; model={data.get("model")}; '
+                  f'finish={choice.get("finish_reason")}; usage={data.get("usage")}; '
+                  f'reply={(choice["message"].get("content") or "")[:80]!r}')
+            if data.get('model') != m['model'] and not str(data.get('model', '')).startswith(m['model'] + '-'):
+                print(f'  served model differs from configured {m["model"]}; the comparison would reject it.')
+                failed += 1
+        except urllib.error.HTTPError as error:
+            detail = error.read(300).decode(errors='replace').replace(token, '[REDACTED]')
+            print(f'{m["label"]}: HTTP {error.code} after {time.monotonic() - started:.1f}s: {detail}')
+            failed += 1
+        except (urllib.error.URLError, TimeoutError, KeyError, ValueError) as error:
+            print(f'{m["label"]}: failed after {time.monotonic() - started:.1f}s: {type(error).__name__}: {error}')
+            failed += 1
+    return 1 if failed else 0
+
+
 def select(items, key, only, kind):
     if not only:
         return items
@@ -55,6 +108,8 @@ def run_models(args):
         raise SystemExit(f'{models_path} is missing; copy models.example.json to models.json and fill in your endpoints.')
     models = select(json.loads(models_path.read_text())['models'], 'label', args.only_models, 'model labels')
     documents = select(json.loads(Path(args.documents).read_text())['documents'], 'product_id', args.only_documents, 'documents')
+    if args.check:
+        return check_connection(models, modal_env(models)[0])
     requests = len(models) * len(documents) * args.repeats
     print(f'{len(models)} models x {len(documents)} documents x {args.repeats} repeats = {requests} paid requests.')
     if args.dry_run:
@@ -63,13 +118,7 @@ def run_models(args):
         print('  documents:', ', '.join(d['product_id'] for d in documents))
         return 0
 
-    key_names = {m.get('api_key_env') or 'MODAL_API_KEY' for m in models}
-    env = os.environ.copy()
-    for name, value in load_dotenv(key_names).items():
-        env.setdefault(name, value)
-    missing = sorted(name for name in key_names if not env.get(name))
-    if missing:
-        raise SystemExit(f'{", ".join(missing)} missing; add the Modal token(s) to the ignored .env file.')
+    env, _ = modal_env(models)
 
     out = ROOT / 'outputs' / 'modal-comparison' / datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     out.mkdir(parents=True, mode=0o700)
@@ -243,6 +292,7 @@ def main():
     parser.add_argument('--timeout-seconds', type=int, default=300, help='Per-request HTTP deadline, 1-600 (default: 300).')
     parser.add_argument('--seed', type=int, default=2026, help='Shuffle seed for the blinded review sheet.')
     parser.add_argument('--dry-run', action='store_true', help='Print the plan and request count without calling Modal.')
+    parser.add_argument('--check', action='store_true', help='Send one tiny request per model to test the connection.')
     parser.add_argument('--report', metavar='DIR', help='Rebuild the report from an existing output directory; no requests.')
     args = parser.parse_args()
     if not 1 <= args.repeats <= 5:

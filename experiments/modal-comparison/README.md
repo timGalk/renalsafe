@@ -13,7 +13,8 @@ No rule is written to the database or approved.
    `/v1`, or full `/v1/chat/completions`) and the exact served model ID.
    `settings` accepts only `max_tokens` (default 10000), `reasoning_effort`,
    `temperature` and `top_p`. Leave any of them out to use the provider default.
-3. Put the bearer token in the repository's ignored `.env` as `MODAL_API_KEY`.
+3. Put the bearer token in the repository's ignored `.env` as `MODAL_API_KEY`, or keep the
+   dashboard's `MODAL_PROXY_TOKEN_ID` and `MODAL_PROXY_TOKEN_SECRET`; the runner joins them.
    For a proxy token with separate ID and secret, join them with a dot. A model
    can name a different `MODAL_*` variable through `api_key_env`.
 
@@ -25,6 +26,7 @@ application's upload check rejects.
 ## Run
 
 ```sh
+python3 experiments/modal-comparison/run.py --check
 python3 experiments/modal-comparison/run.py --dry-run
 python3 experiments/modal-comparison/run.py --only-documents rpl-4282
 python3 experiments/modal-comparison/run.py --repeats 3
