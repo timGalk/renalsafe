@@ -10,8 +10,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"renalsafe/core/internal/domain"
+	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -326,94 +328,123 @@ func TestLiveModelComparison(t *testing.T) {
 		}
 		keys = append(keys, os.Getenv(m.APIKeyEnv))
 	}
+	// write is called from per-model goroutines, so it reports with t.Error.
 	write := func(path string, value any) {
-		t.Helper()
 		b, e := json.MarshalIndent(value, "", "  ")
-		if e != nil {
-			t.Fatal(e)
-		}
 		text := string(b)
 		for _, key := range keys {
 			text = strings.ReplaceAll(text, key, "[REDACTED]")
 		}
-		if e = os.MkdirAll(filepath.Dir(path), 0700); e != nil {
-			t.Fatal(e)
+		if e == nil {
+			e = os.MkdirAll(filepath.Dir(path), 0700)
 		}
-		if e = os.WriteFile(path, []byte(text+"\n"), 0600); e != nil {
-			t.Fatal(e)
+		if e == nil {
+			e = os.WriteFile(path, []byte(text+"\n"), 0600)
+		}
+		if e != nil {
+			t.Errorf("cannot write %s: %v", path, e)
 		}
 	}
 
 	root := filepath.Clean("../../..")
-	runs := []map[string]any{}
-	for _, doc := range documents {
+	inputs := make([]SourceInput, len(documents))
+	for i, doc := range documents {
 		loadCtx, cancel := context.WithTimeout(t.Context(), time.Minute)
 		input, err := pinnedSource(loadCtx, root, doc.ProductID, doc.Context)
 		cancel()
 		if err != nil {
 			t.Fatal(err)
 		}
+		inputs[i] = input
 		write(filepath.Join(dir, "sources", doc.ProductID+".json"), input)
-		for _, m := range models {
-			for repeat := 1; repeat <= repeats; repeat++ {
-				runDir := filepath.Join(dir, "runs", m.Label, doc.ProductID, "run-"+strconv.Itoa(repeat))
-				record := map[string]any{"label": m.Label, "requested_model": m.Model, "product_id": doc.ProductID,
-					"active_substance": doc.Substance, "repeat": repeat, "source_digest": domain.Digest(input),
-					"rules_created": 0, "rules_approved": 0, "run_dir": runDir}
-				provider, err := newModalProvider(os.Getenv(m.APIKeyEnv), m.Endpoint, m.Model, m.Settings)
-				if err != nil {
-					t.Fatalf("model %s: %v", m.Label, err)
-				}
-				capture := &captureLiveResponse{base: http.DefaultTransport}
-				provider.client.Transport = capture
-				provider.client.Timeout = time.Duration(timeoutSeconds) * time.Second
-				record["generation_settings"] = provider.GenerationSettings()
-				record["prompt_schema_hash"] = provider.ManifestHash()
-
-				ctx, cancel := context.WithTimeout(t.Context(), time.Duration(timeoutSeconds+20)*time.Second)
-				started := time.Now()
-				result, callErr := provider.Extract(ctx, input)
-				cancel()
-				record["elapsed_seconds"] = time.Since(started).Seconds()
-				record["response_header_seconds"] = capture.headerSeconds
-				record["http_status"] = capture.status
-				record["outcome"] = outcome(callErr, capture)
-				if len(capture.body) > 0 {
-					var response map[string]any
-					if json.Unmarshal(capture.body, &response) == nil {
-						write(filepath.Join(runDir, "provider-response.json"), response)
-						record["usage"] = response["usage"]
-						record["returned_model"] = response["model"]
-					}
-				}
-				if callErr != nil {
-					record["error"] = callErr.Error()
-				} else {
-					drafts, formation := draftCandidates(result.Output, input)
-					record["returned_model"] = result.Model
-					record["findings"] = len(result.Output.Findings)
-					record["abstain"] = result.Output.Abstain
-					record["formation"] = formation
-					write(filepath.Join(runDir, "result.json"), result)
-					write(filepath.Join(runDir, "candidates.json"), drafts)
-					if doc.Checks == "meronem" {
-						checks, passed := meronemChecks(result.Output)
-						record["source_checks"] = checks
-						record["source_checks_passed"] = passed
-						record["source_checks_total"] = len(checks)
-					}
-				}
-				if record["outcome"] == "invalid_output" {
-					applyDiagnostic(record, runDir, capture.body, input, doc.Checks, write)
-				}
-				write(filepath.Join(runDir, "summary.json"), record)
-				runs = append(runs, record)
-				t.Logf("%s / %s / run %d: %s in %.1fs", m.Label, doc.ProductID, repeat, record["outcome"], record["elapsed_seconds"])
-			}
+	}
+	for _, m := range models {
+		if _, err := newModalProvider(os.Getenv(m.APIKeyEnv), m.Endpoint, m.Model, m.Settings); err != nil {
+			t.Fatalf("model %s: %v", m.Label, err)
 		}
 	}
+
+	// Models run concurrently on their own endpoints; each model's requests stay
+	// sequential, in document order, so no endpoint sees parallel load from us.
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	runs := []map[string]any{}
+	for _, m := range models {
+		wg.Add(1)
+		go func(m comparisonModel) {
+			defer wg.Done()
+			for i, doc := range documents {
+				input := inputs[i]
+				for repeat := 1; repeat <= repeats; repeat++ {
+					record := runComparison(m, doc, input, repeat, dir, timeoutSeconds, write)
+					mu.Lock()
+					runs = append(runs, record)
+					mu.Unlock()
+					t.Logf("%s / %s / run %d: %s in %.1fs", m.Label, doc.ProductID, repeat, record["outcome"], record["elapsed_seconds"])
+				}
+			}
+		}(m)
+	}
+	wg.Wait()
+	sort.SliceStable(runs, func(i, j int) bool {
+		a, b := runs[i], runs[j]
+		return fmt.Sprint(a["label"], a["product_id"], a["repeat"]) < fmt.Sprint(b["label"], b["product_id"], b["repeat"])
+	})
 	write(filepath.Join(dir, "runs.json"), runs)
 	t.Log("Comparison artifacts:", dir)
+}
+
+// runComparison makes one paid request and saves its artifacts and summary.
+func runComparison(m comparisonModel, doc comparisonDocument, input SourceInput, repeat int, dir string, timeoutSeconds int, write func(string, any)) map[string]any {
+	runDir := filepath.Join(dir, "runs", m.Label, doc.ProductID, "run-"+strconv.Itoa(repeat))
+	record := map[string]any{"label": m.Label, "requested_model": m.Model, "product_id": doc.ProductID,
+		"active_substance": doc.Substance, "repeat": repeat, "source_digest": domain.Digest(input),
+		"rules_created": 0, "rules_approved": 0, "run_dir": runDir}
+	provider, _ := newModalProvider(os.Getenv(m.APIKeyEnv), m.Endpoint, m.Model, m.Settings)
+	capture := &captureLiveResponse{base: http.DefaultTransport}
+	provider.client.Transport = capture
+	provider.client.Timeout = time.Duration(timeoutSeconds) * time.Second
+	record["generation_settings"] = provider.GenerationSettings()
+	record["prompt_schema_hash"] = provider.ManifestHash()
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutSeconds+20)*time.Second)
+	started := time.Now()
+	result, callErr := provider.Extract(ctx, input)
+	cancel()
+	record["elapsed_seconds"] = time.Since(started).Seconds()
+	record["response_header_seconds"] = capture.headerSeconds
+	record["http_status"] = capture.status
+	record["outcome"] = outcome(callErr, capture)
+	if len(capture.body) > 0 {
+		var response map[string]any
+		if json.Unmarshal(capture.body, &response) == nil {
+			write(filepath.Join(runDir, "provider-response.json"), response)
+			record["usage"] = response["usage"]
+			record["returned_model"] = response["model"]
+		}
+	}
+	if callErr != nil {
+		record["error"] = callErr.Error()
+	} else {
+		drafts, formation := draftCandidates(result.Output, input)
+		record["returned_model"] = result.Model
+		record["findings"] = len(result.Output.Findings)
+		record["abstain"] = result.Output.Abstain
+		record["formation"] = formation
+		write(filepath.Join(runDir, "result.json"), result)
+		write(filepath.Join(runDir, "candidates.json"), drafts)
+		if doc.Checks == "meronem" {
+			checks, passed := meronemChecks(result.Output)
+			record["source_checks"] = checks
+			record["source_checks_passed"] = passed
+			record["source_checks_total"] = len(checks)
+		}
+	}
+	if record["outcome"] == "invalid_output" {
+		applyDiagnostic(record, runDir, capture.body, input, doc.Checks, write)
+	}
+	write(filepath.Join(runDir, "summary.json"), record)
+	return record
 }
 
 func meronemChecks(out ExtractionOutput) (map[string]bool, int) {

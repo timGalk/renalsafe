@@ -70,7 +70,7 @@ def check_connection(models, env):
         url = m['endpoint'].rstrip('/')
         if not url.endswith('/chat/completions'):
             url = url.removesuffix('/v1') + '/v1/chat/completions'
-        body = {**m.get('settings', {}), 'model': m['model'], 'stream': False, 'max_tokens': 64,
+        body = {**m.get('settings', {}), 'model': m['model'], 'stream': False, 'max_tokens': 512,
                 'messages': [{'role': 'user', 'content': 'Reply with exactly: OK'}]}
         request = urllib.request.Request(url, json.dumps(body).encode(), method='POST', headers={
             'Content-Type': 'application/json', 'Accept': 'application/json', 'Authorization': f'Bearer {token}'})
@@ -150,7 +150,8 @@ def run_models(args):
         'RENALSAFE_EXTRACTION_RETRIEVAL': 'full',
     })
     env.setdefault('GOCACHE', '/tmp/renalsafe-go-cache')
-    deadline = requests * (args.timeout_seconds + 30) + 120
+    # Models run concurrently; each model's requests are sequential.
+    deadline = len(documents) * args.repeats * (args.timeout_seconds + 30) + 120
     command = ['go', 'test', './internal/extraction', '-run', '^TestLiveModelComparison$',
                '-count=1', f'-timeout={deadline}s', '-v']
     process = subprocess.run(command, cwd=ROOT / 'core', env=env)
