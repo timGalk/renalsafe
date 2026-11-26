@@ -573,7 +573,12 @@ func TestRecordedComparisonDiagnostic(t *testing.T) {
 			}
 			applyDiagnostic(record, runDir, response, input, checks[product], write)
 		}
-		record["scoring_version"] = 2
+		var input SourceInput
+		if readJSON(filepath.Join(dir, "sources", product+".json"), &input) != nil {
+			t.Fatal("saved source unavailable for", runDir)
+		}
+		applyV2(record, runDir, input, checks[product], write)
+		record["scoring_version"] = 3
 		write(filepath.Join(runDir, "summary.json"), record)
 	}
 	write(filepath.Join(dir, "runs.json"), runs)

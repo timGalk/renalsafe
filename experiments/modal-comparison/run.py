@@ -158,6 +158,7 @@ def run_models(args):
     if not (out / 'runs.json').exists():
         print('No runs.json was written; see the test output above.', file=sys.stderr)
         return process.returncode or 1
+    rediagnose(out)
     build_report(out, args.seed)
     return process.returncode
 
@@ -236,18 +237,33 @@ def summarize_model(runs):
         'diagnostic_valid_findings': f'{sum(d["valid_findings"] for d in diagnosed)}/{sum(d["findings"] for d in diagnosed)}' if diagnosed else None,
         'diagnostic_meronem_checks': [f'{d["source_checks_passed"]}/{d["source_checks_total"]}' for d in diagnosed if 'source_checks_passed' in d],
         'diagnostic_failures': dict(Counter(f['error'] for d in diagnosed for f in d['failures'])),
+        'v2': summarize_v2(runs),
         'cost_usd': round(sum(r['cost_usd'] for r in runs), 4) if all(r.get('cost_usd') is not None for r in runs) else None,
         'mean_input_tokens': round(mean(inputs)) if inputs else None,
         'mean_output_tokens': round(mean(outputs)) if outputs else None,
     }
 
 
-def band_agreement(runs, labels):
+def summarize_v2(runs):
+    """Same answers re-scored offline with validator v2 (worded and descending bands)."""
+    scores = [r['validator_v2'] for r in runs if r.get('validator_v2')]
+    ok = [v for v in scores if v.get('outcome') == 'ok']
+    checks = [v for v in ok if 'source_checks_passed' in v]
+    return {
+        'valid_output_rate': round(len(ok) / len(runs), 3) if runs else None,
+        'outcomes': dict(Counter(v.get('outcome') for v in scores)),
+        'banded_findings': sum(v['formation']['banded_findings'] for v in ok),
+        'formable_candidates': sum(v['formation']['formable_candidates'] for v in ok),
+        'meronem_checks_passed': [f'{v["source_checks_passed"]}/{v["source_checks_total"]}' for v in checks],
+    }
+
+
+def band_agreement(runs, labels, scored=lambda r: r if r['outcome'] == 'ok' else None):
     """Pairwise Jaccard over printed band sets from each model's first valid run."""
     by_doc = defaultdict(dict)
     for r in sorted(runs, key=lambda r: r['repeat']):
-        if r['outcome'] == 'ok':
-            by_doc[r['product_id']].setdefault(r['label'], set(r['formation']['bands']))
+        if (score := scored(r)) is not None:
+            by_doc[r['product_id']].setdefault(r['label'], set(score['formation']['bands']))
     agreement = {}
     for doc, bands in by_doc.items():
         present = [label for label in labels if label in bands]
@@ -328,8 +344,10 @@ def build_report(out, seed=2026):
             'checks': f'{r["source_checks_passed"]}/{r["source_checks_total"]}' if 'source_checks_passed' in r else None,
             'diagnostic': r.get('finding_diagnostic'),
         })
+    v2_ok = lambda r: r['validator_v2'] if (r.get('validator_v2') or {}).get('outcome') == 'ok' else None
     report = {
         'models': models, 'per_document': per_document, 'band_agreement': band_agreement(runs, labels),
+        'band_agreement_v2': band_agreement(runs, labels, v2_ok),
         'blind_review_rows': blind_review(out, runs, seed),
         'limitations': [
             'Only Meronem has automatic source checks; other documents have no gold labels.',
@@ -338,6 +356,7 @@ def build_report(out, seed=2026):
             'Generation settings may differ per model; this compares configured pipelines.',
             'Small repeat counts cannot establish failure rates.',
             'Diagnostic findings come from answers the application rejects; they show partial quality, not usable output.',
+            'Validator v2 is a comparison-only re-score; the application still uses v1.',
         ],
     }
     (out / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
@@ -360,8 +379,28 @@ def build_report(out, seed=2026):
                    f'Meronem checks on valid findings {", ".join(m["diagnostic_meronem_checks"]) or "–"}; failures {m["diagnostic_failures"]}'
                    for label, m in models.items() if m['rejected_answers_diagnosed']]
     lines += diagnostics or ['None.']
-    lines += ['', '## Band agreement (consistency, not correctness)', '']
-    for doc, a in report['band_agreement'].items():
+    lines += ['', '## Validator v2, offline re-score of the same answers', '',
+              'v1 is the application validator. v2 also accepts bands printed in words ("mniejszy niż 50", '
+              '"20 do 49") and descending ranges ("50-31"). No new requests.', '',
+              '| Model | Valid v1 | Valid v2 | Banded v2 | Formable v2 | Meronem v2 | v2 outcomes |', '|---|---|---|---|---|---|---|']
+    for label, m in models.items():
+        v2 = m['v2']
+        lines.append(f'| {label} | {m["valid_output_rate"]} | {v2["valid_output_rate"]} | {v2["banded_findings"]} | '
+                     f'{v2["formable_candidates"]} | {", ".join(v2["meronem_checks_passed"]) or "–"} | {v2["outcomes"]} |')
+    for title, agreement in [('## Band agreement, v1 (consistency, not correctness)', report['band_agreement']),
+                             ('## Band agreement, v2', report['band_agreement_v2'])]:
+        lines += ['', title, '']
+        lines += agreement_lines(agreement)
+    lines += ['', f'Blind review: `blind_review.csv` ({report["blind_review_rows"]} drafts). '
+              'Keep `blind_review_key.json` away from reviewers.', '', '## Limitations', '']
+    lines += [f'- {item}' for item in report['limitations']]
+    (out / 'report.md').write_text('\n'.join(lines) + '\n')
+    print('\n'.join(lines))
+
+
+def agreement_lines(agreement):
+    lines = []
+    for doc, a in agreement.items():
         scored = {k: v for k, v in a['pairwise_jaccard'].items() if v is not None}
         if not any(a['bands_by_model'].values()):
             lines.append(f'- **{doc}**: no valid answer contained a renal band; not comparable')
@@ -370,11 +409,7 @@ def build_report(out, seed=2026):
         lines.append(f'- **{doc}**: majority bands {a["majority_bands"] or "none"}; mean pairwise Jaccard {mean_j} '
                      f'over {len(scored)} pair(s); bands by model: '
                      + '; '.join(f'{label} {sorted(b) or "none"}' for label, b in a['bands_by_model'].items()))
-    lines += ['', f'Blind review: `blind_review.csv` ({report["blind_review_rows"]} drafts). '
-              'Keep `blind_review_key.json` away from reviewers.', '', '## Limitations', '']
-    lines += [f'- {item}' for item in report['limitations']]
-    (out / 'report.md').write_text('\n'.join(lines) + '\n')
-    print('\n'.join(lines))
+    return lines
 
 
 def rediagnose(out):
