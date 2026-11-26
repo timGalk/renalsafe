@@ -578,7 +578,13 @@ func TestRecordedComparisonDiagnostic(t *testing.T) {
 			t.Fatal("saved source unavailable for", runDir)
 		}
 		applyV2(record, runDir, input, checks[product], write)
-		record["scoring_version"] = 3
+		delete(record, "language")
+		if response, err := os.ReadFile(filepath.Join(runDir, "provider-response.json")); err == nil {
+			if language := analyzeLanguage(response, input); language != nil {
+				record["language"] = language
+			}
+		}
+		record["scoring_version"] = 4
 		write(filepath.Join(runDir, "summary.json"), record)
 	}
 	write(filepath.Join(dir, "runs.json"), runs)

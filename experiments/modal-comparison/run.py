@@ -238,6 +238,7 @@ def summarize_model(runs):
         'diagnostic_meronem_checks': [f'{d["source_checks_passed"]}/{d["source_checks_total"]}' for d in diagnosed if 'source_checks_passed' in d],
         'diagnostic_failures': dict(Counter(f['error'] for d in diagnosed for f in d['failures'])),
         'v2': summarize_v2(runs),
+        'language': summarize_language(runs),
         'cost_usd': round(sum(r['cost_usd'] for r in runs), 4) if all(r.get('cost_usd') is not None for r in runs) else None,
         'mean_input_tokens': round(mean(inputs)) if inputs else None,
         'mean_output_tokens': round(mean(outputs)) if outputs else None,
@@ -256,6 +257,28 @@ def summarize_v2(runs):
         'formable_candidates': sum(v['formation']['formable_candidates'] for v in ok),
         'meronem_checks_passed': [f'{v["source_checks_passed"]}/{v["source_checks_total"]}' for v in checks],
     }
+
+
+def summarize_language(runs):
+    """Pool the per-answer Polish-language analysis over every complete answer."""
+    pooled = {'phrase_values': Counter(), 'bands': Counter(), 'summary_language': Counter(),
+              'unresolved_language': Counter()}
+    examples = defaultdict(list)
+    answers = 0
+    for r in runs:
+        language = r.get('language')
+        if not language:
+            continue
+        answers += 1
+        for key in pooled:
+            pooled[key].update(language.get(key, {}))
+        for cls, items in (language.get('phrase_examples') or {}).items():
+            examples[cls].extend(i for i in items if i not in examples[cls])
+    phrases = pooled['phrase_values']
+    total = sum(phrases.values())
+    return {'answers': answers, **{k: dict(v) for k, v in pooled.items()},
+            'phrase_exact_rate': round(phrases['exact'] / total, 3) if total else None,
+            'phrase_examples': {k: v[:4] for k, v in examples.items()}}
 
 
 def band_agreement(runs, labels, scored=lambda r: r if r['outcome'] == 'ok' else None):
@@ -387,6 +410,23 @@ def build_report(out, seed=2026):
         v2 = m['v2']
         lines.append(f'| {label} | {m["valid_output_rate"]} | {v2["valid_output_rate"]} | {v2["banded_findings"]} | '
                      f'{v2["formable_candidates"]} | {", ".join(v2["meronem_checks_passed"]) or "–"} | {v2["outcomes"]} |')
+    lines += ['', '## Polish-language handling (all complete answers, valid or not)', '',
+              'Source-phrase values (dose text, units, metric) checked against the cited Polish block. Bands: '
+              'symbols as printed vs Polish wording/descending ranges correctly converted vs reversed bounds copied.', '',
+              '| Model | Answers | Phrases exact | Wrong block cited | Translated | Diacritics lost | Inflection/reorder | Other | '
+              'Bands as printed | Worded/descending understood | Reversed copied | Point value as range | Unsupported | Summaries pl/en |',
+              '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|']
+    for label, m in models.items():
+        lang = m['language']
+        p, b, sl = lang['phrase_values'], lang['bands'], lang['summary_language']
+        lines.append(f'| {label} | {lang["answers"]} | {lang["phrase_exact_rate"]} | {p.get("wrong_block_cited", 0)} | {p.get("translated_to_english", 0)} | '
+                     f'{p.get("diacritics_lost", 0)} | {p.get("inflection_or_reordering", 0)} | '
+                     f'{p.get("other_unsupported", 0) + p.get("case_changed", 0) + p.get("unknown_evidence", 0)} | '
+                     f'{b.get("symbol_or_dash_as_printed", 0)} | {b.get("worded_or_descending_understood", 0)} | '
+                     f'{b.get("reversed_bounds_copied", 0)} | {b.get("point_value_as_range", 0)} | {b.get("unsupported", 0) + b.get("unknown_evidence", 0)} | '
+                     f'{sl.get("pl", 0)}/{sl.get("en", 0)} |')
+    lines += ['', 'All documents are Polish; without an English control these show Polish-handling symptoms, '
+              'not that Polish caused them.']
     lines += ['', '## Outcome per document and repeat, v1', ''] + outcome_matrix(runs, labels)
     lines += ['', '## Outcome per document and repeat, v2', ''] + outcome_matrix(
         runs, labels, lambda r: (r.get('validator_v2') or {}).get('outcome', r['outcome']))
