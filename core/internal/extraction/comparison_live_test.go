@@ -395,17 +395,14 @@ func TestLiveModelComparison(t *testing.T) {
 					write(filepath.Join(runDir, "result.json"), result)
 					write(filepath.Join(runDir, "candidates.json"), drafts)
 					if doc.Checks == "meronem" {
-						checks := reviewMeronemSource(result.Output)
-						passed := 0
-						for _, ok := range checks {
-							if ok {
-								passed++
-							}
-						}
+						checks, passed := meronemChecks(result.Output)
 						record["source_checks"] = checks
 						record["source_checks_passed"] = passed
 						record["source_checks_total"] = len(checks)
 					}
+				}
+				if record["outcome"] == "invalid_output" {
+					applyDiagnostic(record, runDir, capture.body, input, doc.Checks, write)
 				}
 				write(filepath.Join(runDir, "summary.json"), record)
 				runs = append(runs, record)
@@ -415,6 +412,120 @@ func TestLiveModelComparison(t *testing.T) {
 	}
 	write(filepath.Join(dir, "runs.json"), runs)
 	t.Log("Comparison artifacts:", dir)
+}
+
+func meronemChecks(out ExtractionOutput) (map[string]bool, int) {
+	checks := reviewMeronemSource(out)
+	passed := 0
+	for _, ok := range checks {
+		if ok {
+			passed++
+		}
+	}
+	return checks, passed
+}
+
+// diagnoseFindings re-validates each finding of a complete but rejected answer
+// on its own, with the production resolver and validator. It is a comparison
+// diagnostic only: the run outcome stays as the validator decided, and the
+// findings it keeps are never saved as candidates.
+func diagnoseFindings(response []byte, input SourceInput) (map[string]any, ExtractionOutput, bool) {
+	var envelope struct {
+		Choices []struct {
+			FinishReason string `json:"finish_reason"`
+			Message      struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	if json.Unmarshal(response, &envelope) != nil || len(envelope.Choices) != 1 || envelope.Choices[0].FinishReason != "stop" {
+		return nil, ExtractionOutput{}, false
+	}
+	failures := []map[string]any{}
+	kept := ExtractionOutput{Findings: []ExtractionFinding{}}
+	var wire struct {
+		Findings []json.RawMessage `json:"findings"`
+	}
+	if json.Unmarshal([]byte(envelope.Choices[0].Message.Content), &wire) != nil || wire.Findings == nil {
+		failures = append(failures, map[string]any{"finding": 0, "error": "answer is not a JSON object with a findings array"})
+		return map[string]any{"findings": 0, "valid_findings": 0, "failures": failures}, kept, true
+	}
+	prepared, err := prepareSource(input)
+	if err != nil {
+		return nil, kept, false
+	}
+	for i, finding := range wire.Findings {
+		single, _ := json.Marshal(map[string]any{"abstain": false, "reason": "", "findings": []json.RawMessage{finding}})
+		out, err := resolveModelOutput(single, prepared, input)
+		if err == nil {
+			err = Validate(out, input)
+		}
+		if err != nil {
+			failures = append(failures, map[string]any{"finding": i + 1, "error": strings.TrimPrefix(err.Error(), "finding 1: ")})
+			continue
+		}
+		kept.Findings = append(kept.Findings, out.Findings...)
+	}
+	return map[string]any{"findings": len(wire.Findings), "valid_findings": len(kept.Findings), "failures": failures}, kept, true
+}
+
+func applyDiagnostic(record map[string]any, runDir string, response []byte, input SourceInput, checks string, write func(string, any)) {
+	diagnostic, kept, ok := diagnoseFindings(response, input)
+	if !ok {
+		return
+	}
+	drafts, formation := draftCandidates(kept, input)
+	diagnostic["formation"] = formation
+	if checks == "meronem" {
+		results, passed := meronemChecks(kept)
+		diagnostic["source_checks"] = results
+		diagnostic["source_checks_passed"] = passed
+		diagnostic["source_checks_total"] = len(results)
+	}
+	diagnostic["note"] = "Diagnostic only: each finding re-validated alone after the whole answer was rejected."
+	record["finding_diagnostic"] = diagnostic
+	write(filepath.Join(runDir, "diagnostic-candidates.json"), drafts)
+}
+
+// Re-apply the per-finding diagnostic to a saved comparison without new requests.
+func TestRecordedComparisonDiagnostic(t *testing.T) {
+	dir := os.Getenv("RENALSAFE_COMPARISON_REDIAGNOSE")
+	if dir == "" {
+		t.Skip("set RENALSAFE_COMPARISON_REDIAGNOSE to a saved comparison directory")
+	}
+	write := func(path string, value any) {
+		t.Helper()
+		b, err := json.MarshalIndent(value, "", "  ")
+		if err != nil || os.WriteFile(path, append(b, '\n'), 0600) != nil {
+			t.Fatal("cannot write", path)
+		}
+	}
+	var documents struct {
+		Documents []comparisonDocument `json:"documents"`
+	}
+	var runs []map[string]any
+	if readJSON(filepath.Join(dir, "documents.json"), &documents) != nil || readJSON(filepath.Join(dir, "runs.json"), &runs) != nil {
+		t.Fatal("saved comparison config or runs unavailable")
+	}
+	checks := map[string]string{}
+	for _, doc := range documents.Documents {
+		checks[doc.ProductID] = doc.Checks
+	}
+	for _, record := range runs {
+		if record["outcome"] != "invalid_output" {
+			continue
+		}
+		runDir, product := record["run_dir"].(string), record["product_id"].(string)
+		var input SourceInput
+		response, err := os.ReadFile(filepath.Join(runDir, "provider-response.json"))
+		if err != nil || readJSON(filepath.Join(dir, "sources", product+".json"), &input) != nil {
+			t.Fatal("saved response or source unavailable for", runDir)
+		}
+		applyDiagnostic(record, runDir, response, input, checks[product], write)
+		write(filepath.Join(runDir, "summary.json"), record)
+		t.Logf("%s / %s: %v", record["label"], product, record["finding_diagnostic"])
+	}
+	write(filepath.Join(dir, "runs.json"), runs)
 }
 
 func TestDraftCandidatesFromMeronemFixture(t *testing.T) {
@@ -475,5 +586,34 @@ func TestComparisonDocumentsLoad(t *testing.T) {
 		if source, _ := json.Marshal(prepared); len(source) > MaxInputBytes {
 			t.Errorf("%s exceeds the extraction input budget", doc.ProductID)
 		}
+	}
+}
+
+func TestDiagnoseFindingsKeepsValidFindings(t *testing.T) {
+	input, fixtureOutput := fixture()
+	var content map[string]any
+	if err := json.Unmarshal(providerFixture(t, input, fixtureOutput), &content); err != nil {
+		t.Fatal(err)
+	}
+	valid := content["findings"].([]any)[0].(map[string]any)
+	var unprinted map[string]any
+	raw, _ := json.Marshal(valid)
+	_ = json.Unmarshal(raw, &unprinted)
+	unprinted["band"].(map[string]any)["upper_operator"] = "<="
+	content["findings"] = []any{valid, unprinted}
+	answer, _ := json.Marshal(content)
+	response, _ := json.Marshal(nvidiaResponse(answer))
+
+	diagnostic, kept, ok := diagnoseFindings(response, input)
+	if !ok || diagnostic["findings"] != 2 || diagnostic["valid_findings"] != 1 || len(kept.Findings) != 1 {
+		t.Fatalf("unexpected diagnostic: %v", diagnostic)
+	}
+	failures := diagnostic["failures"].([]map[string]any)
+	if len(failures) != 1 || failures[0]["finding"] != 2 || failures[0]["error"] != "unsupported renal band" {
+		t.Fatalf("unexpected failures: %v", failures)
+	}
+	truncated, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"finish_reason": "length", "message": map[string]any{"content": "{"}}}})
+	if _, _, ok := diagnoseFindings(truncated, input); ok {
+		t.Fatal("a truncated answer must not be diagnosed")
 	}
 }

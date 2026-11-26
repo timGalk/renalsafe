@@ -3,6 +3,7 @@ import csv
 import json
 import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
 
 import run
@@ -34,21 +35,31 @@ class ReportTest(unittest.TestCase):
             runs = [record(tmp, 'a', 'rpl-4282', bands=['26', '10'], checks=7),
                     record(tmp, 'b', 'rpl-4282', bands=['26'], checks=5),
                     record(tmp, 'b', 'rpl-1905', outcome='truncated')]
+            rejected = record(tmp, 'b', 'rpl-2112', outcome='invalid_output')
+            rejected['finding_diagnostic'] = {'findings': 3, 'valid_findings': 2,
+                                              'failures': [{'finding': 3, 'error': 'unsupported renal band'}]}
+            (Path(rejected['run_dir']) / 'diagnostic-candidates.json').write_text(json.dumps([
+                {'finding_index': 0, 'summary': 's', 'issues': [], 'rule': {'citation': {'quote': 'q'}}}]))
+            runs.append(rejected)
             (out / 'runs.json').write_text(json.dumps(runs))
             run.build_report(out)
             report = json.loads((out / 'report.json').read_text())
             self.assertEqual(report['models']['a']['meronem_all_checks_runs'], 1)
-            self.assertEqual(report['models']['b']['outcomes'], {'ok': 1, 'truncated': 1})
-            self.assertEqual(report['models']['b']['valid_output_rate'], 0.5)
+            self.assertEqual(report['models']['b']['outcomes'], {'ok': 1, 'truncated': 1, 'invalid_output': 1})
+            self.assertEqual(report['models']['b']['valid_output_rate'], 0.333)
+            self.assertEqual(report['models']['b']['diagnostic_valid_findings'], '2/3')
+            self.assertEqual(report['models']['b']['diagnostic_failures'], {'unsupported renal band': 1})
             self.assertEqual(report['band_agreement']['rpl-4282']['pairwise_jaccard'], {'a vs b': 0.5})
             self.assertEqual(report['band_agreement']['rpl-4282']['majority_bands'], ['26.. ml/min'])
             with (out / 'blind_review.csv').open() as handle:
                 rows = list(csv.DictReader(handle))
-            self.assertEqual(len(rows), 3)
+            self.assertEqual(len(rows), 4)
+            self.assertEqual(Counter(row['answer_status'] for row in rows),
+                             {'valid_answer': 3, 'rejected_answer_diagnostic': 1})
             self.assertNotIn('label', rows[0])
             self.assertFalse(any('runs/a' in value or 'runs/b' in value for row in rows for value in row.values()))
             key = json.loads((out / 'blind_review_key.json').read_text())
-            self.assertEqual(sorted(k['label'] for k in key.values()), ['a', 'a', 'b'])
+            self.assertEqual(sorted(k['label'] for k in key.values()), ['a', 'a', 'b', 'b'])
 
 
 if __name__ == '__main__':

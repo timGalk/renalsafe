@@ -174,6 +174,10 @@ def summarize_model(runs):
         'mean_human_decisions': round(mean(f['mean_human_decisions'] for f in formations), 2) if formations else None,
         'mean_retained_qualifiers': round(mean(f['mean_retained_qualifiers'] for f in formations), 2) if formations else None,
         'mean_elapsed_seconds': round(mean(r['elapsed_seconds'] for r in runs), 1) if runs else None,
+        'rejected_answers_diagnosed': len(diagnosed := [r['finding_diagnostic'] for r in runs if r.get('finding_diagnostic')]),
+        'diagnostic_valid_findings': f'{sum(d["valid_findings"] for d in diagnosed)}/{sum(d["findings"] for d in diagnosed)}' if diagnosed else None,
+        'diagnostic_meronem_checks': [f'{d["source_checks_passed"]}/{d["source_checks_total"]}' for d in diagnosed if 'source_checks_passed' in d],
+        'diagnostic_failures': dict(Counter(f['error'] for d in diagnosed for f in d['failures'])),
         'mean_input_tokens': round(mean(inputs)) if inputs else None,
         'mean_output_tokens': round(mean(outputs)) if outputs else None,
     }
@@ -205,14 +209,18 @@ def band_agreement(runs, labels):
 def blind_review(out, runs, seed):
     rows, key = [], {}
     for r in runs:
-        if r['outcome'] != 'ok':
+        if r['outcome'] == 'ok':
+            status, name = 'valid_answer', 'candidates.json'
+        elif r.get('finding_diagnostic'):
+            status, name = 'rejected_answer_diagnostic', 'diagnostic-candidates.json'
+        else:
             continue
-        drafts = json.loads((Path(r['run_dir']) / 'candidates.json').read_text())
+        drafts = json.loads((Path(r['run_dir']) / name).read_text())
         for d in drafts:
             qualifiers = (d['rule'].get('conditions') or {}).get('unmodeled', [])
             band = d.get('printed_band') or {}
             rows.append({
-                'product_id': r['product_id'], 'finding_index': d['finding_index'], 'summary': d['summary'],
+                'product_id': r['product_id'], 'answer_status': status, 'finding_index': d['finding_index'], 'summary': d['summary'],
                 'band': ' '.join(filter(None, [band.get('lower_operator'), band.get('lower_value'), '..',
                                               band.get('upper_operator'), band.get('upper_value'), band.get('renal_unit')])) if band else '',
                 'dose_text': d['rule'].get('dose_text', ''), 'interval': d.get('interval', ''),
@@ -225,7 +233,7 @@ def blind_review(out, runs, seed):
     for index, row in enumerate(rows, 1):
         row['review_id'] = f'R{index:04d}'
         key[row['review_id']] = row.pop('_key')
-    columns = ['review_id', 'product_id', 'finding_index', 'summary', 'band', 'dose_text', 'interval',
+    columns = ['review_id', 'product_id', 'answer_status', 'finding_index', 'summary', 'band', 'dose_text', 'interval',
                'qualifiers', 'quote', 'automatic_issues', *REVIEW_COLUMNS]
     with (out / 'blind_review.csv').open('w', newline='') as handle:
         writer = csv.DictWriter(handle, columns)
@@ -246,6 +254,7 @@ def build_report(out, seed=2026):
             'repeat': r['repeat'], 'outcome': r['outcome'], 'findings': r.get('findings'),
             'banded': f.get('banded_findings'), 'formable': f.get('formable_candidates'),
             'checks': f'{r["source_checks_passed"]}/{r["source_checks_total"]}' if 'source_checks_passed' in r else None,
+            'diagnostic': r.get('finding_diagnostic'),
         })
     report = {
         'models': models, 'per_document': per_document, 'band_agreement': band_agreement(runs, labels),
@@ -256,6 +265,7 @@ def build_report(out, seed=2026):
             'Formation scores structural completeness of offline drafts, not clinical validity.',
             'Generation settings may differ per model; this compares configured pipelines.',
             'Small repeat counts cannot establish failure rates.',
+            'Diagnostic findings come from answers the application rejects; they show partial quality, not usable output.',
         ],
     }
     (out / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
@@ -271,6 +281,13 @@ def build_report(out, seed=2026):
     lines += ['', '## Failures', '']
     failures = [f'- {label}: {dict(m["outcomes"])}' for label, m in models.items() if set(m['outcomes']) - {'ok'}]
     lines += failures or ['None.']
+    lines += ['', '## Rejected answers, per-finding diagnostic', '',
+              'The outcome above is what the application decides. Here each finding of a complete but rejected '
+              'answer is re-validated alone.', '']
+    diagnostics = [f'- {label}: {m["diagnostic_valid_findings"]} findings valid in {m["rejected_answers_diagnosed"]} rejected answer(s); '
+                   f'Meronem checks on valid findings {", ".join(m["diagnostic_meronem_checks"]) or "–"}; failures {m["diagnostic_failures"]}'
+                   for label, m in models.items() if m['rejected_answers_diagnosed']]
+    lines += diagnostics or ['None.']
     lines += ['', '## Band agreement (consistency, not correctness)', '']
     for doc, a in report['band_agreement'].items():
         pairs = ', '.join(f'{k}: {v}' for k, v in a['pairwise_jaccard'].items()) or 'single model'
@@ -280,6 +297,15 @@ def build_report(out, seed=2026):
     lines += [f'- {item}' for item in report['limitations']]
     (out / 'report.md').write_text('\n'.join(lines) + '\n')
     print('\n'.join(lines))
+
+
+def rediagnose(out):
+    """Re-apply the Go per-finding diagnostic to saved answers; no requests."""
+    env = dict(os.environ, RENALSAFE_COMPARISON_REDIAGNOSE=str(out))
+    env.setdefault('GOCACHE', '/tmp/renalsafe-go-cache')
+    command = ['go', 'test', './internal/extraction', '-run', '^TestRecordedComparisonDiagnostic$', '-count=1']
+    if subprocess.run(command, cwd=ROOT / 'core', env=env, stdout=subprocess.DEVNULL).returncode:
+        raise SystemExit('Re-diagnosis failed; run it with -v for details.')
 
 
 def main():
@@ -300,7 +326,9 @@ def main():
     if not 1 <= args.timeout_seconds <= 600:
         parser.error('--timeout-seconds must be between 1 and 600')
     if args.report:
-        build_report(Path(args.report).resolve(), args.seed)
+        out = Path(args.report).resolve()
+        rediagnose(out)
+        build_report(out, args.seed)
         return 0
     return run_models(args)
 
