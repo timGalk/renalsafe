@@ -15,8 +15,7 @@ No rule is written to the database or approved.
    `temperature` and `top_p`. Leave any of them out to use the provider default.
 3. Put the bearer token in the repository's ignored `.env` as `MODAL_API_KEY`, or keep the
    dashboard's `MODAL_PROXY_TOKEN_ID` and `MODAL_PROXY_TOKEN_SECRET`; the runner joins them.
-   For a proxy token with separate ID and secret, join them with a dot. A model
-   can name a different `MODAL_*` variable through `api_key_env`.
+   A model can name a different `MODAL_*` variable through `api_key_env`.
 
 `documents.json` fixes the document set: Meronem (with the seven automatic source
 checks) plus six corpus ChPLs, including linezolid as a likely no-adjustment case.
