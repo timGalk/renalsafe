@@ -45,6 +45,7 @@ class ReportTest(unittest.TestCase):
             run.build_report(out)
             report = json.loads((out / 'report.json').read_text())
             self.assertEqual(report['models']['a']['meronem_all_checks_runs'], 1)
+            self.assertEqual(report['models']['a']['cost_usd'], 0.0)
             self.assertEqual(report['models']['b']['outcomes'], {'ok': 1, 'truncated': 1, 'invalid_output': 1})
             self.assertEqual(report['models']['b']['valid_output_rate'], 0.333)
             self.assertEqual(report['models']['b']['diagnostic_valid_findings'], '2/3')
@@ -64,3 +65,13 @@ class ReportTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CostTest(unittest.TestCase):
+    def test_cached_tokens_and_ceiling(self):
+        price = {'input': 0.15, 'cached_input': 0.03, 'output': 0.50}
+        usage = {'prompt_tokens': 10134, 'completion_tokens': 20949, 'prompt_tokens_details': {'cached_tokens': 10112}}
+        self.assertAlmostEqual(run.request_cost(usage, price), (22 * 0.15 + 10112 * 0.03 + 20949 * 0.50) / 1e6)
+        self.assertIsNone(run.request_cost(usage, None))
+        model = {'settings': {'max_tokens': 32768}, 'price_usd_per_mtok': price}
+        self.assertAlmostEqual(run.ceiling(model), (40000 * 0.15 + 32768 * 0.50) / 1e6)

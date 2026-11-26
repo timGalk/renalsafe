@@ -24,6 +24,9 @@ from statistics import mean
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+# Conservative per-request input estimate for the cost ceiling; the pinned
+# documents serialize to about 10-15k tokens, under half of this.
+CEILING_INPUT_TOKENS = 40000
 REVIEW_COLUMNS = ['evidence_supported', 'band_dose_correct', 'qualifiers_complete',
                   'unsupported_additions', 'usable_as_pending_candidate', 'notes']
 
@@ -112,9 +115,22 @@ def run_models(args):
         return check_connection(models, modal_env(models)[0])
     requests = len(models) * len(documents) * args.repeats
     print(f'{len(models)} models x {len(documents)} documents x {args.repeats} repeats = {requests} paid requests.')
+    per_model = len(documents) * args.repeats
+    worst = 0.0
+    for m in models:
+        limit = ceiling(m)
+        if limit is None:
+            raise SystemExit(f'{m["label"]} has no price_usd_per_mtok; add it so spending can be bounded.')
+        worst += limit * per_model
+        if args.dry_run:
+            print(f'  {m["label"]}: {m["model"]} {m.get("settings", {})}; worst case ${limit * per_model:.2f}')
+    already, unpriced = spent({m['label']: m['price_usd_per_mtok'] for m in models})
+    print(f'Worst case for this run: ${worst:.2f}. Spent so far on saved runs: ${already:.2f}'
+          + (f' (+{unpriced} unpriced requests)' if unpriced else '') + '.')
+    if args.budget is not None and already + worst > args.budget:
+        raise SystemExit(f'Refusing: ${already:.2f} spent + ${worst:.2f} worst case exceeds the ${args.budget:.2f} budget. '
+                         'Reduce models, documents, repeats or max_tokens.')
     if args.dry_run:
-        for m in models:
-            print(f'  {m["label"]}: {m["model"]} via {m["endpoint"]} {m.get("settings", {})}')
         print('  documents:', ', '.join(d['product_id'] for d in documents))
         return 0
 
@@ -152,6 +168,47 @@ def tokens(usage, *names):
     return None
 
 
+def request_cost(usage, price):
+    """Actual USD cost of one request from reported usage; None without a price."""
+    if not price or not usage:
+        return None
+    prompt = tokens(usage, 'prompt_tokens', 'input_tokens') or 0
+    output = tokens(usage, 'completion_tokens', 'output_tokens') or 0
+    details = usage.get('prompt_tokens_details') or usage.get('input_tokens_details') or {}
+    cached = min(details.get('cached_tokens') or 0, prompt)
+    rate = lambda name: price.get(name, price['input'] if name == 'cached_input' else 0) / 1e6
+    return (prompt - cached) * rate('input') + cached * rate('cached_input') + output * rate('output')
+
+
+def ceiling(model):
+    """Worst-case USD for one request: full output cap and a generous input estimate."""
+    price = model.get('price_usd_per_mtok')
+    if not price:
+        return None
+    max_tokens = model.get('settings', {}).get('max_tokens', 10000)
+    return CEILING_INPUT_TOKENS * price['input'] / 1e6 + max_tokens * price['output'] / 1e6
+
+
+def spent(prices_by_label):
+    """Actual cost of every saved comparison request, using each comparison's saved prices."""
+    total, unpriced = 0.0, 0
+    # Per-request summaries also cover comparisons that were interrupted before runs.json.
+    for comparison in (ROOT / 'outputs' / 'modal-comparison').iterdir():
+        saved = comparison / 'models.json'
+        prices = dict(prices_by_label)
+        if saved.exists():
+            prices.update({m['label']: m['price_usd_per_mtok'] for m in json.loads(saved.read_text())['models']
+                           if m.get('price_usd_per_mtok')})
+        for summary in comparison.glob('runs/*/*/run-*/summary.json'):
+            r = json.loads(summary.read_text())
+            cost = request_cost(r.get('usage'), prices.get(r['label']))
+            if cost is None:
+                unpriced += 1
+            else:
+                total += cost
+    return total, unpriced
+
+
 def summarize_model(runs):
     ok = [r for r in runs if r['outcome'] == 'ok']
     formations = [r['formation'] for r in ok]
@@ -178,6 +235,7 @@ def summarize_model(runs):
         'diagnostic_valid_findings': f'{sum(d["valid_findings"] for d in diagnosed)}/{sum(d["findings"] for d in diagnosed)}' if diagnosed else None,
         'diagnostic_meronem_checks': [f'{d["source_checks_passed"]}/{d["source_checks_total"]}' for d in diagnosed if 'source_checks_passed' in d],
         'diagnostic_failures': dict(Counter(f['error'] for d in diagnosed for f in d['failures'])),
+        'cost_usd': round(sum(c for r in runs if (c := r.get('cost_usd')) is not None), 4),
         'mean_input_tokens': round(mean(inputs)) if inputs else None,
         'mean_output_tokens': round(mean(outputs)) if outputs else None,
     }
@@ -245,6 +303,10 @@ def blind_review(out, runs, seed):
 
 def build_report(out, seed=2026):
     runs = json.loads((out / 'runs.json').read_text())
+    saved = out / 'models.json'
+    prices = {m['label']: m.get('price_usd_per_mtok') for m in json.loads(saved.read_text())['models']} if saved.exists() else {}
+    for r in runs:
+        r['cost_usd'] = request_cost(r.get('usage'), prices.get(r['label']))
     labels = list(dict.fromkeys(r['label'] for r in runs))
     models = {label: summarize_model([r for r in runs if r['label'] == label]) for label in labels}
     per_document = defaultdict(dict)
@@ -271,13 +333,13 @@ def build_report(out, seed=2026):
     (out / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
 
     lines = ['# Modal model comparison', '', f'Artifacts: `{out.relative_to(ROOT) if out.is_relative_to(ROOT) else out}`', '',
-             '| Model | Valid | Meronem checks | Findings | Banded | Formable | Formation rate | Issues | Human decisions | Latency s | In / out tokens |',
-             '|---|---|---|---|---|---|---|---|---|---|---|']
+             '| Model | Valid | Meronem checks | Findings | Banded | Formable | Formation rate | Issues | Human decisions | Latency s | In / out tokens | Cost $ |',
+             '|---|---|---|---|---|---|---|---|---|---|---|---|']
     for label, m in models.items():
         lines.append(f'| {label} | {m["valid_output_rate"]} | {", ".join(m["meronem_checks_passed"]) or "–"} | '
                      f'{m["findings"]} | {m["banded_findings"]} | {m["formable_candidates"]} | {m["formation_rate"]} | '
                      f'{m["candidates_with_issues"]} | {m["mean_human_decisions"]} | {m["mean_elapsed_seconds"]} | '
-                     f'{m["mean_input_tokens"]} / {m["mean_output_tokens"]} |')
+                     f'{m["mean_input_tokens"]} / {m["mean_output_tokens"]} | {m["cost_usd"]:.4f} |')
     lines += ['', '## Failures', '']
     failures = [f'- {label}: {dict(m["outcomes"])}' for label, m in models.items() if set(m['outcomes']) - {'ok'}]
     lines += failures or ['None.']
@@ -316,6 +378,8 @@ def main():
     parser.add_argument('--only-documents', help='Comma-separated product IDs to run, e.g. rpl-4282.')
     parser.add_argument('--repeats', type=int, default=1, help='Requests per model and document, 1-5 (default: 1).')
     parser.add_argument('--timeout-seconds', type=int, default=300, help='Per-request HTTP deadline, 1-600 (default: 300).')
+    parser.add_argument('--budget', type=float, help='Refuse to start if spent + worst-case cost would exceed this many USD.')
+    parser.add_argument('--spent', action='store_true', help='Print the actual cost of all saved comparison runs.')
     parser.add_argument('--seed', type=int, default=2026, help='Shuffle seed for the blinded review sheet.')
     parser.add_argument('--dry-run', action='store_true', help='Print the plan and request count without calling Modal.')
     parser.add_argument('--check', action='store_true', help='Send one tiny request per model to test the connection.')
@@ -325,6 +389,13 @@ def main():
         parser.error('--repeats must be between 1 and 5')
     if not 1 <= args.timeout_seconds <= 600:
         parser.error('--timeout-seconds must be between 1 and 600')
+    if args.spent:
+        models_path = Path(args.models)
+        labels = {m['label']: m['price_usd_per_mtok'] for m in json.loads(models_path.read_text())['models']
+                  if m.get('price_usd_per_mtok')} if models_path.exists() else {}
+        total, unpriced = spent(labels)
+        print(f'Spent on saved comparison runs: ${total:.4f}' + (f' (+{unpriced} unpriced requests)' if unpriced else ''))
+        return 0
     if args.report:
         out = Path(args.report).resolve()
         rediagnose(out)

@@ -22,6 +22,8 @@ type comparisonModel struct {
 	Model     string         `json:"model"`
 	APIKeyEnv string         `json:"api_key_env"`
 	Settings  map[string]any `json:"settings"`
+	// Prices are used only by the runner's cost accounting.
+	Price map[string]float64 `json:"price_usd_per_mtok,omitempty"`
 }
 
 type comparisonDocument struct {

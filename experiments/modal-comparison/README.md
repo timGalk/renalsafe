@@ -13,6 +13,8 @@ No rule is written to the database or approved.
    `/v1`, or full `/v1/chat/completions`) and the exact served model ID.
    `settings` accepts only `max_tokens` (default 10000), `reasoning_effort`,
    `temperature` and `top_p`. Leave any of them out to use the provider default.
+   Add `price_usd_per_mtok` (`input`, `cached_input`, `output`) from the model's
+   library page. The runner needs it to bound and report spending.
 3. Put the bearer token in the repository's ignored `.env` as `MODAL_API_KEY`, or keep the
    dashboard's `MODAL_PROXY_TOKEN_ID` and `MODAL_PROXY_TOKEN_SECRET`; the runner joins them.
    A model can name a different `MODAL_*` variable through `api_key_env`.
@@ -28,10 +30,15 @@ application's upload check rejects.
 python3 experiments/modal-comparison/run.py --check
 python3 experiments/modal-comparison/run.py --dry-run
 python3 experiments/modal-comparison/run.py --only-documents rpl-4282
-python3 experiments/modal-comparison/run.py --repeats 3
+python3 experiments/modal-comparison/run.py --repeats 3 --budget 30
 ```
 
-Each model × document × repeat is one paid request with no retries. Every run
+Each model × document × repeat is one paid request with no retries. Every plan
+prints its worst case (output cap reached on every request) and the actual cost of
+all saved runs so far. `--budget 30` refuses to start a run that could push the
+total past $30; `--spent` prints the running total. Costs are computed from
+reported token usage and the configured prices. Modal's billing dashboard is
+authoritative, and `--check` requests are not counted. Every run
 sends full input (no retrieval) with a 300-second deadline (`--timeout-seconds`).
 Results go to `outputs/modal-comparison/<timestamp>/`. To rebuild a report
 without new requests, use `--report <dir>`.
