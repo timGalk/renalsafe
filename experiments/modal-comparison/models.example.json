@@ -1,0 +1,17 @@
+{
+  "models": [
+    {
+      "label": "glm-5.3",
+      "endpoint": "https://<workspace>--glm-5-3.us-west.modal.direct/v1",
+      "model": "zai-org/GLM-5.3",
+      "api_key_env": "MODAL_API_KEY",
+      "settings": {"reasoning_effort": "low", "max_tokens": 10000}
+    },
+    {
+      "label": "glm-5.3-flash-nvfp4",
+      "endpoint": "https://<workspace>--glm-5-3-flash.us-west.modal.direct/v1",
+      "model": "nvidia/GLM-5.3-Flash-NVFP4",
+      "settings": {"reasoning_effort": "none", "max_tokens": 10000}
+    }
+  ]
+}

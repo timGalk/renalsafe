@@ -1,0 +1,479 @@
+package extraction
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"renalsafe/core/internal/domain"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+type comparisonModel struct {
+	Label     string         `json:"label"`
+	Endpoint  string         `json:"endpoint"`
+	Model     string         `json:"model"`
+	APIKeyEnv string         `json:"api_key_env"`
+	Settings  map[string]any `json:"settings"`
+}
+
+type comparisonDocument struct {
+	ProductID string         `json:"product_id"`
+	Substance string         `json:"active_substance"`
+	Context   domain.Context `json:"context"`
+	Checks    string         `json:"checks,omitempty"`
+}
+
+var comparisonLabel = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+var modalKeyName = regexp.MustCompile(`^MODAL_[A-Z0-9_]+$`)
+
+// candidateDraft is the offline equivalent of "Review and prepare pending rule":
+// the same prefill as the review form plus the qualifiers SaveExtraction retains.
+// It never touches the database and is never approved.
+type candidateDraft struct {
+	FindingIndex    int               `json:"finding_index"`
+	Summary         string            `json:"summary"`
+	Kind            string            `json:"kind"`
+	ChunkID         string            `json:"chunk_id,omitempty"`
+	Band            map[string]string `json:"printed_band,omitempty"`
+	Interval        string            `json:"interval,omitempty"`
+	ProposedMetric  string            `json:"proposed_metric,omitempty"`
+	Rule            domain.Rule       `json:"rule"`
+	Prefilled       []string          `json:"prefilled"`
+	HumanDecisions  []string          `json:"human_decisions"`
+	Issues          []string          `json:"issues"`
+	Formable        bool              `json:"formable"`
+	ApprovalBlocked bool              `json:"approval_blocked_by_qualifiers"`
+}
+
+type formationSummary struct {
+	Findings           int      `json:"findings"`
+	Banded             int      `json:"banded_findings"`
+	NonBanded          int      `json:"non_banded_findings"`
+	Formable           int      `json:"formable_candidates"`
+	WithIssues         int      `json:"candidates_with_issues"`
+	ApprovalBlocked    int      `json:"approval_blocked_by_qualifiers"`
+	MeanHumanDecisions float64  `json:"mean_human_decisions"`
+	MeanQualifiers     float64  `json:"mean_retained_qualifiers"`
+	Bands              []string `json:"bands"`
+}
+
+var qualifierFields = []string{"condition", "population", "route", "indication", "loading_dose", "maintenance_dose", "dialysis", "daily_maximum", "monitoring", "dependency"}
+
+func draftCandidates(out ExtractionOutput, input SourceInput) ([]candidateDraft, formationSummary) {
+	drafts := make([]candidateDraft, 0, len(out.Findings))
+	summary := formationSummary{Findings: len(out.Findings), Bands: []string{}}
+	decisions, qualifiers := 0, 0
+	for index, finding := range out.Findings {
+		d := draftCandidate(index, finding, input)
+		drafts = append(drafts, d)
+		if d.Band != nil {
+			summary.Banded++
+			summary.Bands = append(summary.Bands, bandKey(d.Band))
+		} else {
+			summary.NonBanded++
+		}
+		if d.Formable {
+			summary.Formable++
+		}
+		if len(d.Issues) > 0 {
+			summary.WithIssues++
+		}
+		if d.ApprovalBlocked {
+			summary.ApprovalBlocked++
+		}
+		decisions += len(d.HumanDecisions)
+		if d.Rule.Conditions != nil {
+			qualifiers += len(d.Rule.Conditions.Unmodeled)
+		}
+	}
+	if n := len(out.Findings); n > 0 {
+		summary.MeanHumanDecisions = float64(decisions) / float64(n)
+		summary.MeanQualifiers = float64(qualifiers) / float64(n)
+	}
+	return drafts, summary
+}
+
+func bandKey(band map[string]string) string {
+	return band["lower_operator"] + band["lower_value"] + ".." + band["upper_operator"] + band["upper_value"] + " " + band["renal_unit"]
+}
+
+func draftCandidate(index int, finding ExtractionFinding, input SourceInput) candidateDraft {
+	d := candidateDraft{FindingIndex: index, Summary: finding.Summary, Prefilled: []string{}, HumanDecisions: []string{"action"}, Issues: []string{}}
+	values := map[string]string{}
+	var anchor *ExtractionFact
+	for i, fact := range finding.Facts {
+		if _, seen := values[fact.Field]; !seen {
+			values[fact.Field] = fact.Value
+		}
+		if fact.Field == "dose_text" && (anchor == nil || anchor.Field != "dose_text") || anchor == nil {
+			anchor = &finding.Facts[i]
+		}
+	}
+	d.Rule = domain.Rule{Context: input.Context, Status: "PENDING", Unit: values["renal_unit"]}
+
+	if anchor == nil {
+		d.Issues = append(d.Issues, "no cited fact to anchor the candidate quotation")
+	} else {
+		d.ChunkID = anchor.ChunkID
+		d.Rule.Citation.Quote = anchor.Quote
+		found := false
+		for _, passage := range input.Passages {
+			if passage.ID == anchor.ChunkID {
+				found = true
+				d.Rule.Citation.Section = passage.Section
+				if strings.Count(passage.Text, anchor.Quote) != 1 {
+					d.Issues = append(d.Issues, "anchor quotation is not unique in its passage; reviewer must widen it")
+				}
+			}
+		}
+		if !found {
+			d.Issues = append(d.Issues, "anchor passage is not part of the source input")
+		}
+	}
+
+	switch {
+	case values["dose_text"] != "":
+		d.Rule.DoseText = values["dose_text"]
+		d.Prefilled = append(d.Prefilled, "dose_text")
+	case values["dose_value"] != "":
+		d.Rule.DoseText = strings.TrimSpace(values["dose_value"] + " " + values["dose_unit"])
+		d.Prefilled = append(d.Prefilled, "dose_text")
+	}
+	if values["interval_value"] != "" {
+		d.Interval = strings.TrimSpace(values["interval_value"] + " " + values["interval_unit"])
+		d.Prefilled = append(d.Prefilled, "interval")
+	}
+
+	// The prompt forbids assuming an estimation method, so the executable metric
+	// always needs a human; a literal method name only yields a proposal.
+	d.HumanDecisions = append(d.HumanDecisions, "renal_metric")
+	method := strings.ToLower(values["method"])
+	switch {
+	case strings.Contains(method, "cockcroft"):
+		d.ProposedMetric = string(domain.CrCl)
+	case strings.Contains(method, "ckd-epi"):
+		d.ProposedMetric = string(domain.EGFR)
+	}
+
+	if values["lower_value"] == "" && values["upper_value"] == "" {
+		d.Kind = "non_banded"
+		d.Issues = append(d.Issues, "no renal band: retain as a non-executable finding")
+	} else {
+		d.Kind = "banded"
+		d.Band = map[string]string{}
+		for _, field := range []string{"metric", "method", "renal_unit", "lower_value", "lower_operator", "upper_value", "upper_operator"} {
+			if values[field] != "" {
+				d.Band[field] = values[field]
+			}
+		}
+		d.Prefilled = append(d.Prefilled, "renal_range")
+		rangeOK := true
+		if values["lower_value"] != "" {
+			lower, err := strconv.ParseFloat(values["lower_value"], 64)
+			rangeOK = rangeOK && err == nil
+			d.Rule.Range.Lower = lower
+			switch values["lower_operator"] {
+			case ">":
+			case ">=", "≥":
+				d.Rule.Range.LowerInclusive = true
+			default:
+				d.HumanDecisions = append(d.HumanDecisions, "lower_bound_inclusivity")
+			}
+		} else {
+			d.Rule.Range.LowerInclusive = true
+		}
+		if values["upper_value"] != "" {
+			upper, err := strconv.ParseFloat(values["upper_value"], 64)
+			rangeOK = rangeOK && err == nil
+			d.Rule.Range.Upper = &upper
+			switch values["upper_operator"] {
+			case "<":
+			case "<=", "≤":
+				d.Rule.Range.UpperInclusive = true
+			default:
+				d.HumanDecisions = append(d.HumanDecisions, "upper_bound_inclusivity")
+			}
+		}
+		if !rangeOK || !d.Rule.Range.Valid() {
+			d.Issues = append(d.Issues, "renal band does not form a valid interval")
+		}
+		if d.Rule.DoseText == "" && d.Interval == "" {
+			d.Issues = append(d.Issues, "banded finding has neither an adjusted dose nor an interval")
+		}
+		d.Formable = rangeOK && d.Rule.Range.Valid() && (d.Rule.DoseText != "" || d.Interval != "") && d.Rule.Citation.Quote != "" && d.ChunkID != ""
+	}
+
+	// Mirror SaveExtraction: never drop unresolved or non-executable qualifiers.
+	unmodeled := append([]string{}, finding.Unresolved...)
+	for _, fact := range finding.Facts {
+		for _, field := range qualifierFields {
+			if fact.Field == field {
+				unmodeled = append(unmodeled, fact.Field+": "+fact.Value)
+			}
+		}
+	}
+	if len(unmodeled) > 0 {
+		d.Rule.Conditions = &domain.RuleConditions{Unmodeled: unmodeled}
+		d.ApprovalBlocked = true
+	}
+	return d
+}
+
+func readJSON(path string, out any) error {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	decoder := json.NewDecoder(strings.NewReader(string(raw)))
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(out)
+}
+
+func loadComparison(modelsPath, documentsPath string) ([]comparisonModel, []comparisonDocument, error) {
+	var models struct {
+		Models []comparisonModel `json:"models"`
+	}
+	var documents struct {
+		Documents []comparisonDocument `json:"documents"`
+	}
+	if err := readJSON(modelsPath, &models); err != nil {
+		return nil, nil, fmt.Errorf("models config: %w", err)
+	}
+	if err := readJSON(documentsPath, &documents); err != nil {
+		return nil, nil, fmt.Errorf("documents config: %w", err)
+	}
+	seen := map[string]bool{}
+	for i, m := range models.Models {
+		if !comparisonLabel.MatchString(m.Label) || seen[m.Label] {
+			return nil, nil, fmt.Errorf("model %d needs a unique lowercase label", i)
+		}
+		seen[m.Label] = true
+		if m.APIKeyEnv == "" {
+			models.Models[i].APIKeyEnv = "MODAL_API_KEY"
+		} else if !modalKeyName.MatchString(m.APIKeyEnv) {
+			return nil, nil, fmt.Errorf("model %s: api_key_env must be a MODAL_* variable name", m.Label)
+		}
+	}
+	for i, d := range documents.Documents {
+		if !comparisonLabel.MatchString(d.ProductID) || !d.Context.Valid() || d.Checks != "" && d.Checks != "meronem" {
+			return nil, nil, fmt.Errorf("document %d needs a product_id, a complete context and known checks", i)
+		}
+	}
+	if len(models.Models) == 0 || len(documents.Documents) == 0 {
+		return nil, nil, fmt.Errorf("configure at least one model and one document")
+	}
+	return models.Models, documents.Documents, nil
+}
+
+func outcome(callErr error, capture *captureLiveResponse) string {
+	switch {
+	case callErr == nil:
+		return "ok"
+	case capture.errorKind != "":
+		return strings.ToLower(capture.errorKind)
+	case capture.status != 0 && capture.status != http.StatusOK:
+		return "http_error"
+	}
+	var response struct {
+		Choices []struct {
+			FinishReason string `json:"finish_reason"`
+		} `json:"choices"`
+	}
+	if json.Unmarshal(capture.body, &response) == nil && len(response.Choices) == 1 && response.Choices[0].FinishReason == "length" {
+		return "truncated"
+	}
+	if strings.HasPrefix(callErr.Error(), "provider") {
+		return "provider_error"
+	}
+	return "invalid_output"
+}
+
+// Explicit opt-in: one paid request per model, document and repeat; no retries.
+func TestLiveModelComparison(t *testing.T) {
+	if os.Getenv("RENALSAFE_LIVE_COMPARISON") != "1" {
+		t.Skip("live model comparison: run experiments/modal-comparison/run.py")
+	}
+	models, documents, err := loadComparison(os.Getenv("RENALSAFE_COMPARISON_MODELS"), os.Getenv("RENALSAFE_COMPARISON_DOCUMENTS"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := os.Getenv("RENALSAFE_COMPARISON_OUTPUT_DIR")
+	if dir == "" {
+		t.Fatal("RENALSAFE_COMPARISON_OUTPUT_DIR is required")
+	}
+	repeats, err := strconv.Atoi(os.Getenv("RENALSAFE_COMPARISON_REPEATS"))
+	if err != nil || repeats < 1 || repeats > 5 {
+		t.Fatal("RENALSAFE_COMPARISON_REPEATS must be between 1 and 5")
+	}
+	timeoutSeconds, err := strconv.Atoi(os.Getenv("RENALSAFE_LIVE_HTTP_TIMEOUT_SECONDS"))
+	if err != nil || timeoutSeconds < 1 || timeoutSeconds > 600 {
+		t.Fatal("live HTTP timeout must be between 1 and 600 seconds")
+	}
+	keys := []string{}
+	for _, m := range models {
+		if os.Getenv(m.APIKeyEnv) == "" {
+			t.Fatalf("%s is missing for model %s", m.APIKeyEnv, m.Label)
+		}
+		keys = append(keys, os.Getenv(m.APIKeyEnv))
+	}
+	write := func(path string, value any) {
+		t.Helper()
+		b, e := json.MarshalIndent(value, "", "  ")
+		if e != nil {
+			t.Fatal(e)
+		}
+		text := string(b)
+		for _, key := range keys {
+			text = strings.ReplaceAll(text, key, "[REDACTED]")
+		}
+		if e = os.MkdirAll(filepath.Dir(path), 0700); e != nil {
+			t.Fatal(e)
+		}
+		if e = os.WriteFile(path, []byte(text+"\n"), 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+
+	root := filepath.Clean("../../..")
+	runs := []map[string]any{}
+	for _, doc := range documents {
+		loadCtx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		input, err := pinnedSource(loadCtx, root, doc.ProductID, doc.Context)
+		cancel()
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(filepath.Join(dir, "sources", doc.ProductID+".json"), input)
+		for _, m := range models {
+			for repeat := 1; repeat <= repeats; repeat++ {
+				runDir := filepath.Join(dir, "runs", m.Label, doc.ProductID, "run-"+strconv.Itoa(repeat))
+				record := map[string]any{"label": m.Label, "requested_model": m.Model, "product_id": doc.ProductID,
+					"active_substance": doc.Substance, "repeat": repeat, "source_digest": domain.Digest(input),
+					"rules_created": 0, "rules_approved": 0, "run_dir": runDir}
+				provider, err := newModalProvider(os.Getenv(m.APIKeyEnv), m.Endpoint, m.Model, m.Settings)
+				if err != nil {
+					t.Fatalf("model %s: %v", m.Label, err)
+				}
+				capture := &captureLiveResponse{base: http.DefaultTransport}
+				provider.client.Transport = capture
+				provider.client.Timeout = time.Duration(timeoutSeconds) * time.Second
+				record["generation_settings"] = provider.GenerationSettings()
+				record["prompt_schema_hash"] = provider.ManifestHash()
+
+				ctx, cancel := context.WithTimeout(t.Context(), time.Duration(timeoutSeconds+20)*time.Second)
+				started := time.Now()
+				result, callErr := provider.Extract(ctx, input)
+				cancel()
+				record["elapsed_seconds"] = time.Since(started).Seconds()
+				record["response_header_seconds"] = capture.headerSeconds
+				record["http_status"] = capture.status
+				record["outcome"] = outcome(callErr, capture)
+				if len(capture.body) > 0 {
+					var response map[string]any
+					if json.Unmarshal(capture.body, &response) == nil {
+						write(filepath.Join(runDir, "provider-response.json"), response)
+						record["usage"] = response["usage"]
+						record["returned_model"] = response["model"]
+					}
+				}
+				if callErr != nil {
+					record["error"] = callErr.Error()
+				} else {
+					drafts, formation := draftCandidates(result.Output, input)
+					record["returned_model"] = result.Model
+					record["findings"] = len(result.Output.Findings)
+					record["abstain"] = result.Output.Abstain
+					record["formation"] = formation
+					write(filepath.Join(runDir, "result.json"), result)
+					write(filepath.Join(runDir, "candidates.json"), drafts)
+					if doc.Checks == "meronem" {
+						checks := reviewMeronemSource(result.Output)
+						passed := 0
+						for _, ok := range checks {
+							if ok {
+								passed++
+							}
+						}
+						record["source_checks"] = checks
+						record["source_checks_passed"] = passed
+						record["source_checks_total"] = len(checks)
+					}
+				}
+				write(filepath.Join(runDir, "summary.json"), record)
+				runs = append(runs, record)
+				t.Logf("%s / %s / run %d: %s in %.1fs", m.Label, doc.ProductID, repeat, record["outcome"], record["elapsed_seconds"])
+			}
+		}
+	}
+	write(filepath.Join(dir, "runs.json"), runs)
+	t.Log("Comparison artifacts:", dir)
+}
+
+func TestDraftCandidatesFromMeronemFixture(t *testing.T) {
+	input := SourceInput{Context: domain.Context{Product: "Meronem 1 g", Route: "intravenous", Form: "powder", Indication: "pneumonia"},
+		Passages: []SourcePassage{{ID: "p1", Section: "4.2", Text: "26-50 jedna dawka jednostkowa co 12 godzin\n<10 pół dawki jednostkowej co 24 godziny"}}}
+	out := ExtractionOutput{Findings: []ExtractionFinding{
+		{Summary: "26-50", Unresolved: []string{"boundary inclusivity"}, Facts: []ExtractionFact{
+			{Field: "lower_value", Value: "26", ChunkID: "p1", Quote: "26-50"}, {Field: "upper_value", Value: "50", ChunkID: "p1", Quote: "26-50"},
+			{Field: "dose_text", Value: "jedna dawka jednostkowa", ChunkID: "p1", Quote: "jedna dawka jednostkowa"},
+			{Field: "interval_value", Value: "12", ChunkID: "p1", Quote: "co 12 godzin"}, {Field: "interval_unit", Value: "godzin", ChunkID: "p1", Quote: "co 12 godzin"},
+			{Field: "dependency", Value: "500 mg lub 1 g", ChunkID: "p1", Quote: "jedna dawka jednostkowa"}}},
+		{Summary: "<10", Facts: []ExtractionFact{
+			{Field: "upper_operator", Value: "<", ChunkID: "p1", Quote: "<10"}, {Field: "upper_value", Value: "10", ChunkID: "p1", Quote: "<10"},
+			{Field: "method", Value: "Cockcroft-Gault", ChunkID: "p1", Quote: "<10"},
+			{Field: "interval_value", Value: "24", ChunkID: "p1", Quote: "co 24 godziny"}}},
+		{Summary: "dialysis", Facts: []ExtractionFact{{Field: "dialysis", Value: "po hemodializie", ChunkID: "p1", Quote: "pół dawki"}}},
+	}}
+	drafts, summary := draftCandidates(out, input)
+	if summary.Findings != 3 || summary.Banded != 2 || summary.NonBanded != 1 || summary.Formable != 2 || summary.ApprovalBlocked != 2 {
+		t.Fatalf("unexpected formation summary: %+v", summary)
+	}
+	first := drafts[0]
+	if first.Rule.Status != "PENDING" || first.Rule.DoseText != "jedna dawka jednostkowa" || first.Interval != "12 godzin" ||
+		first.Rule.Range.Lower != 26 || *first.Rule.Range.Upper != 50 || first.Rule.Citation.Section != "4.2" ||
+		len(first.Rule.Conditions.Unmodeled) != 2 || len(first.HumanDecisions) != 4 {
+		t.Fatalf("unexpected printed-range draft: %+v", first)
+	}
+	second := drafts[1]
+	if second.Rule.Range.Lower != 0 || !second.Rule.Range.LowerInclusive || second.Rule.Range.UpperInclusive ||
+		second.ProposedMetric != string(domain.CrCl) || len(second.HumanDecisions) != 2 || !second.Formable {
+		t.Fatalf("unexpected upper-bound draft: %+v", second)
+	}
+	if drafts[2].Formable || drafts[2].Kind != "non_banded" {
+		t.Fatalf("dialysis-only finding must stay non-executable: %+v", drafts[2])
+	}
+}
+
+// Offline: the committed experiment config parses and every pinned document
+// yields a section 4.2 within the input budget before any paid request.
+func TestComparisonDocumentsLoad(t *testing.T) {
+	if _, err := exec.LookPath("pdftotext"); err != nil {
+		t.Skip("Poppler is not installed")
+	}
+	dir := filepath.Clean("../../../experiments/modal-comparison")
+	_, documents, err := loadComparison(filepath.Join(dir, "models.example.json"), filepath.Join(dir, "documents.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, doc := range documents {
+		input, err := pinnedSource(t.Context(), filepath.Clean("../../.."), doc.ProductID, doc.Context)
+		if err != nil {
+			t.Fatal(err)
+		}
+		prepared, err := prepareSource(input)
+		if err != nil {
+			t.Fatalf("%s: %v", doc.ProductID, err)
+		}
+		if source, _ := json.Marshal(prepared); len(source) > MaxInputBytes {
+			t.Errorf("%s exceeds the extraction input budget", doc.ProductID)
+		}
+	}
+}

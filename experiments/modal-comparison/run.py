@@ -1,0 +1,259 @@
+#!/usr/bin/env python3
+"""Compare Modal-hosted models on ChPL rule extraction and candidate formation.
+
+Makes one paid request per model, document and repeat; no automatic retries.
+Reads only the MODAL_* keys named in the model config from the ignored .env and
+never prints them. Creates no database rules; drafts stay offline and PENDING.
+"""
+import argparse
+import csv
+import json
+import os
+import random
+import shlex
+import subprocess
+import sys
+from collections import Counter, defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+from statistics import mean
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+REVIEW_COLUMNS = ['evidence_supported', 'band_dose_correct', 'qualifiers_complete',
+                  'unsupported_additions', 'usable_as_pending_candidate', 'notes']
+
+
+def load_dotenv(names):
+    env = {}
+    dotenv = ROOT / '.env'
+    if not dotenv.exists():
+        return env
+    for line in dotenv.read_text().splitlines():
+        if not line.strip() or line.lstrip().startswith('#') or '=' not in line:
+            continue
+        name, value = line.split('=', 1)
+        name = name.strip().removeprefix('export ')
+        if name in names:
+            env[name] = ' '.join(shlex.split(value, comments=True))
+    return env
+
+
+def select(items, key, only, kind):
+    if not only:
+        return items
+    wanted = set(only.split(','))
+    unknown = wanted - {item[key] for item in items}
+    if unknown:
+        raise SystemExit(f'Unknown {kind}: {", ".join(sorted(unknown))}')
+    return [item for item in items if item[key] in wanted]
+
+
+def run_models(args):
+    models_path = Path(args.models)
+    if not models_path.exists():
+        raise SystemExit(f'{models_path} is missing; copy models.example.json to models.json and fill in your endpoints.')
+    models = select(json.loads(models_path.read_text())['models'], 'label', args.only_models, 'model labels')
+    documents = select(json.loads(Path(args.documents).read_text())['documents'], 'product_id', args.only_documents, 'documents')
+    requests = len(models) * len(documents) * args.repeats
+    print(f'{len(models)} models x {len(documents)} documents x {args.repeats} repeats = {requests} paid requests.')
+    if args.dry_run:
+        for m in models:
+            print(f'  {m["label"]}: {m["model"]} via {m["endpoint"]} {m.get("settings", {})}')
+        print('  documents:', ', '.join(d['product_id'] for d in documents))
+        return 0
+
+    key_names = {m.get('api_key_env') or 'MODAL_API_KEY' for m in models}
+    env = os.environ.copy()
+    for name, value in load_dotenv(key_names).items():
+        env.setdefault(name, value)
+    missing = sorted(name for name in key_names if not env.get(name))
+    if missing:
+        raise SystemExit(f'{", ".join(missing)} missing; add the Modal token(s) to the ignored .env file.')
+
+    out = ROOT / 'outputs' / 'modal-comparison' / datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+    out.mkdir(parents=True, mode=0o700)
+    (out / 'models.json').write_text(json.dumps({'models': models}, indent=2) + '\n')
+    (out / 'documents.json').write_text(json.dumps({'documents': documents}, indent=2) + '\n')
+    env.update({
+        'RENALSAFE_LIVE_COMPARISON': '1',
+        'RENALSAFE_COMPARISON_MODELS': str(out / 'models.json'),
+        'RENALSAFE_COMPARISON_DOCUMENTS': str(out / 'documents.json'),
+        'RENALSAFE_COMPARISON_OUTPUT_DIR': str(out),
+        'RENALSAFE_COMPARISON_REPEATS': str(args.repeats),
+        'RENALSAFE_LIVE_HTTP_TIMEOUT_SECONDS': str(args.timeout_seconds),
+        'RENALSAFE_EXTRACTION_RETRIEVAL': 'full',
+    })
+    env.setdefault('GOCACHE', '/tmp/renalsafe-go-cache')
+    deadline = requests * (args.timeout_seconds + 30) + 120
+    command = ['go', 'test', './internal/extraction', '-run', '^TestLiveModelComparison$',
+               '-count=1', f'-timeout={deadline}s', '-v']
+    process = subprocess.run(command, cwd=ROOT / 'core', env=env)
+    if not (out / 'runs.json').exists():
+        print('No runs.json was written; see the test output above.', file=sys.stderr)
+        return process.returncode or 1
+    build_report(out, args.seed)
+    return process.returncode
+
+
+def tokens(usage, *names):
+    for name in names:
+        if isinstance((usage or {}).get(name), int):
+            return usage[name]
+    return None
+
+
+def summarize_model(runs):
+    ok = [r for r in runs if r['outcome'] == 'ok']
+    formations = [r['formation'] for r in ok]
+    banded = sum(f['banded_findings'] for f in formations)
+    checks = [r for r in ok if 'source_checks_passed' in r]
+    inputs = [t for r in runs if (t := tokens(r.get('usage'), 'prompt_tokens', 'input_tokens')) is not None]
+    outputs = [t for r in runs if (t := tokens(r.get('usage'), 'completion_tokens', 'output_tokens')) is not None]
+    return {
+        'runs': len(runs),
+        'outcomes': dict(Counter(r['outcome'] for r in runs)),
+        'valid_output_rate': round(len(ok) / len(runs), 3) if runs else None,
+        'meronem_checks_passed': [f'{r["source_checks_passed"]}/{r["source_checks_total"]}' for r in checks],
+        'meronem_all_checks_runs': sum(r['source_checks_passed'] == r['source_checks_total'] for r in checks),
+        'findings': sum(f['findings'] for f in formations),
+        'banded_findings': banded,
+        'formable_candidates': sum(f['formable_candidates'] for f in formations),
+        'formation_rate': round(sum(f['formable_candidates'] for f in formations) / banded, 3) if banded else None,
+        'candidates_with_issues': sum(f['candidates_with_issues'] for f in formations),
+        'abstentions': sum(bool(r.get('abstain')) for r in ok),
+        'mean_human_decisions': round(mean(f['mean_human_decisions'] for f in formations), 2) if formations else None,
+        'mean_retained_qualifiers': round(mean(f['mean_retained_qualifiers'] for f in formations), 2) if formations else None,
+        'mean_elapsed_seconds': round(mean(r['elapsed_seconds'] for r in runs), 1) if runs else None,
+        'mean_input_tokens': round(mean(inputs)) if inputs else None,
+        'mean_output_tokens': round(mean(outputs)) if outputs else None,
+    }
+
+
+def band_agreement(runs, labels):
+    """Pairwise Jaccard over printed band sets from each model's first valid run."""
+    by_doc = defaultdict(dict)
+    for r in sorted(runs, key=lambda r: r['repeat']):
+        if r['outcome'] == 'ok':
+            by_doc[r['product_id']].setdefault(r['label'], set(r['formation']['bands']))
+    agreement = {}
+    for doc, bands in by_doc.items():
+        present = [label for label in labels if label in bands]
+        counts = Counter(band for label in present for band in bands[label])
+        pairs = {}
+        for i, a in enumerate(present):
+            for b in present[i + 1:]:
+                union = bands[a] | bands[b]
+                pairs[f'{a} vs {b}'] = round(len(bands[a] & bands[b]) / len(union), 3) if union else 1.0
+        agreement[doc] = {
+            'bands_by_model': {label: sorted(bands[label]) for label in present},
+            'majority_bands': sorted(b for b, n in counts.items() if n > len(present) / 2),
+            'pairwise_jaccard': pairs,
+        }
+    return agreement
+
+
+def blind_review(out, runs, seed):
+    rows, key = [], {}
+    for r in runs:
+        if r['outcome'] != 'ok':
+            continue
+        drafts = json.loads((Path(r['run_dir']) / 'candidates.json').read_text())
+        for d in drafts:
+            qualifiers = (d['rule'].get('conditions') or {}).get('unmodeled', [])
+            band = d.get('printed_band') or {}
+            rows.append({
+                'product_id': r['product_id'], 'finding_index': d['finding_index'], 'summary': d['summary'],
+                'band': ' '.join(filter(None, [band.get('lower_operator'), band.get('lower_value'), '..',
+                                              band.get('upper_operator'), band.get('upper_value'), band.get('renal_unit')])) if band else '',
+                'dose_text': d['rule'].get('dose_text', ''), 'interval': d.get('interval', ''),
+                'qualifiers': ' | '.join(qualifiers), 'quote': d['rule']['citation'].get('quote', ''),
+                'automatic_issues': ' | '.join(d['issues']),
+                '_key': {'label': r['label'], 'repeat': r['repeat'], 'run_dir': r['run_dir']},
+            })
+    random.Random(seed).shuffle(rows)
+    rows.sort(key=lambda row: row['product_id'])
+    for index, row in enumerate(rows, 1):
+        row['review_id'] = f'R{index:04d}'
+        key[row['review_id']] = row.pop('_key')
+    columns = ['review_id', 'product_id', 'finding_index', 'summary', 'band', 'dose_text', 'interval',
+               'qualifiers', 'quote', 'automatic_issues', *REVIEW_COLUMNS]
+    with (out / 'blind_review.csv').open('w', newline='') as handle:
+        writer = csv.DictWriter(handle, columns)
+        writer.writeheader()
+        writer.writerows({**row, **{c: '' for c in REVIEW_COLUMNS}} for row in rows)
+    (out / 'blind_review_key.json').write_text(json.dumps(key, indent=2) + '\n')
+    return len(rows)
+
+
+def build_report(out, seed=2026):
+    runs = json.loads((out / 'runs.json').read_text())
+    labels = list(dict.fromkeys(r['label'] for r in runs))
+    models = {label: summarize_model([r for r in runs if r['label'] == label]) for label in labels}
+    per_document = defaultdict(dict)
+    for r in runs:
+        f = r.get('formation') or {}
+        per_document[r['product_id']].setdefault(r['label'], []).append({
+            'repeat': r['repeat'], 'outcome': r['outcome'], 'findings': r.get('findings'),
+            'banded': f.get('banded_findings'), 'formable': f.get('formable_candidates'),
+            'checks': f'{r["source_checks_passed"]}/{r["source_checks_total"]}' if 'source_checks_passed' in r else None,
+        })
+    report = {
+        'models': models, 'per_document': per_document, 'band_agreement': band_agreement(runs, labels),
+        'blind_review_rows': blind_review(out, runs, seed),
+        'limitations': [
+            'Only Meronem has automatic source checks; other documents have no gold labels.',
+            'Band agreement measures consistency between models, not correctness.',
+            'Formation scores structural completeness of offline drafts, not clinical validity.',
+            'Generation settings may differ per model; this compares configured pipelines.',
+            'Small repeat counts cannot establish failure rates.',
+        ],
+    }
+    (out / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
+
+    lines = ['# Modal model comparison', '', f'Artifacts: `{out.relative_to(ROOT) if out.is_relative_to(ROOT) else out}`', '',
+             '| Model | Valid | Meronem checks | Findings | Banded | Formable | Formation rate | Issues | Human decisions | Latency s | In / out tokens |',
+             '|---|---|---|---|---|---|---|---|---|---|---|']
+    for label, m in models.items():
+        lines.append(f'| {label} | {m["valid_output_rate"]} | {", ".join(m["meronem_checks_passed"]) or "–"} | '
+                     f'{m["findings"]} | {m["banded_findings"]} | {m["formable_candidates"]} | {m["formation_rate"]} | '
+                     f'{m["candidates_with_issues"]} | {m["mean_human_decisions"]} | {m["mean_elapsed_seconds"]} | '
+                     f'{m["mean_input_tokens"]} / {m["mean_output_tokens"]} |')
+    lines += ['', '## Failures', '']
+    failures = [f'- {label}: {dict(m["outcomes"])}' for label, m in models.items() if set(m['outcomes']) - {'ok'}]
+    lines += failures or ['None.']
+    lines += ['', '## Band agreement (consistency, not correctness)', '']
+    for doc, a in report['band_agreement'].items():
+        pairs = ', '.join(f'{k}: {v}' for k, v in a['pairwise_jaccard'].items()) or 'single model'
+        lines.append(f'- **{doc}**: majority bands {a["majority_bands"] or "none"}; Jaccard {pairs}')
+    lines += ['', f'Blind review: `blind_review.csv` ({report["blind_review_rows"]} drafts). '
+              'Keep `blind_review_key.json` away from reviewers.', '', '## Limitations', '']
+    lines += [f'- {item}' for item in report['limitations']]
+    (out / 'report.md').write_text('\n'.join(lines) + '\n')
+    print('\n'.join(lines))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--models', default=str(HERE / 'models.json'))
+    parser.add_argument('--documents', default=str(HERE / 'documents.json'))
+    parser.add_argument('--only-models', help='Comma-separated model labels to run.')
+    parser.add_argument('--only-documents', help='Comma-separated product IDs to run, e.g. rpl-4282.')
+    parser.add_argument('--repeats', type=int, default=1, help='Requests per model and document, 1-5 (default: 1).')
+    parser.add_argument('--timeout-seconds', type=int, default=300, help='Per-request HTTP deadline, 1-600 (default: 300).')
+    parser.add_argument('--seed', type=int, default=2026, help='Shuffle seed for the blinded review sheet.')
+    parser.add_argument('--dry-run', action='store_true', help='Print the plan and request count without calling Modal.')
+    parser.add_argument('--report', metavar='DIR', help='Rebuild the report from an existing output directory; no requests.')
+    args = parser.parse_args()
+    if not 1 <= args.repeats <= 5:
+        parser.error('--repeats must be between 1 and 5')
+    if not 1 <= args.timeout_seconds <= 600:
+        parser.error('--timeout-seconds must be between 1 and 600')
+    if args.report:
+        build_report(Path(args.report).resolve(), args.seed)
+        return 0
+    return run_models(args)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

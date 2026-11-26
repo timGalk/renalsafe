@@ -1,0 +1,55 @@
+"""Offline checks for the comparison report; no Modal requests."""
+import csv
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import run
+
+
+def record(directory, label, product, outcome='ok', bands=(), checks=None):
+    run_dir = Path(directory) / 'runs' / label / product / 'run-1'
+    run_dir.mkdir(parents=True)
+    r = {'label': label, 'product_id': product, 'repeat': 1, 'outcome': outcome, 'elapsed_seconds': 2.0,
+         'run_dir': str(run_dir), 'usage': {'prompt_tokens': 100, 'completion_tokens': 20}}
+    if outcome == 'ok':
+        drafts = [{'finding_index': i, 'summary': band, 'printed_band': {'lower_value': band}, 'interval': '12 godzin',
+                   'issues': [], 'rule': {'dose_text': 'pół dawki', 'citation': {'quote': 'q'},
+                                          'conditions': {'unmodeled': ['dependency: 1 g']}}} for i, band in enumerate(bands)]
+        (run_dir / 'candidates.json').write_text(json.dumps(drafts))
+        r.update(findings=len(bands), abstain=not bands, formation={
+            'findings': len(bands), 'banded_findings': len(bands), 'formable_candidates': len(bands),
+            'candidates_with_issues': 0, 'mean_human_decisions': 3, 'mean_retained_qualifiers': 1,
+            'bands': [f'{b}.. ml/min' for b in bands]})
+    if checks is not None:
+        r.update(source_checks_passed=checks, source_checks_total=7)
+    return r
+
+
+class ReportTest(unittest.TestCase):
+    def test_report_agreement_and_blinding(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            runs = [record(tmp, 'a', 'rpl-4282', bands=['26', '10'], checks=7),
+                    record(tmp, 'b', 'rpl-4282', bands=['26'], checks=5),
+                    record(tmp, 'b', 'rpl-1905', outcome='truncated')]
+            (out / 'runs.json').write_text(json.dumps(runs))
+            run.build_report(out)
+            report = json.loads((out / 'report.json').read_text())
+            self.assertEqual(report['models']['a']['meronem_all_checks_runs'], 1)
+            self.assertEqual(report['models']['b']['outcomes'], {'ok': 1, 'truncated': 1})
+            self.assertEqual(report['models']['b']['valid_output_rate'], 0.5)
+            self.assertEqual(report['band_agreement']['rpl-4282']['pairwise_jaccard'], {'a vs b': 0.5})
+            self.assertEqual(report['band_agreement']['rpl-4282']['majority_bands'], ['26.. ml/min'])
+            with (out / 'blind_review.csv').open() as handle:
+                rows = list(csv.DictReader(handle))
+            self.assertEqual(len(rows), 3)
+            self.assertNotIn('label', rows[0])
+            self.assertFalse(any('runs/a' in value or 'runs/b' in value for row in rows for value in row.values()))
+            key = json.loads((out / 'blind_review_key.json').read_text())
+            self.assertEqual(sorted(k['label'] for k in key.values()), ['a', 'a', 'b'])
+
+
+if __name__ == '__main__':
+    unittest.main()

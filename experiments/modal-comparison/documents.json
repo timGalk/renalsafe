@@ -1,0 +1,18 @@
+{
+  "documents": [
+    {"product_id": "rpl-4282", "active_substance": "meropenem", "checks": "meronem",
+     "context": {"product": "Meronem 1 g", "route": "intravenous", "form": "powder for solution for injection or infusion", "indication": "hospital-acquired pneumonia"}},
+    {"product_id": "rpl-24542", "active_substance": "ceftazidime",
+     "context": {"product": "Ceftazidime Kabi 1000 mg", "route": "intravenous", "form": "powder for solution for injection", "indication": "hospital-acquired pneumonia"}},
+    {"product_id": "rpl-2112", "active_substance": "vancomycin",
+     "context": {"product": "Edicin 1 g", "route": "intravenous", "form": "powder for solution for infusion", "indication": "complicated skin and soft tissue infections"}},
+    {"product_id": "rpl-1036", "active_substance": "amikacin",
+     "context": {"product": "Biodacyna 250 mg/ml", "route": "intravenous", "form": "solution for injection and infusion", "indication": "severe respiratory tract infections"}},
+    {"product_id": "rpl-39270", "active_substance": "tramadol",
+     "context": {"product": "Tramadol Krka 100 mg/ml", "route": "oral", "form": "oral drops, solution", "indication": "moderate to severe pain"}},
+    {"product_id": "rpl-36542", "active_substance": "linezolid",
+     "context": {"product": "Linezolid Eugia 2 mg/mL", "route": "intravenous", "form": "solution for infusion", "indication": "hospital-acquired pneumonia"}},
+    {"product_id": "rpl-1905", "active_substance": "digoxin",
+     "context": {"product": "DIGOXIN WZF 250 micrograms", "route": "oral", "form": "tablets", "indication": "atrial fibrillation with rapid ventricular rate"}}
+  ]
+}
