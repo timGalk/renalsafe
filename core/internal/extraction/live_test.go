@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"renalsafe/core/internal/domain"
 	"renalsafe/core/internal/evidence"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -211,7 +212,12 @@ func TestLiveMeronemExtraction(t *testing.T) {
 // ChPL. This is not an independent clinical label or prescribing approval.
 func reviewMeronemSource(out ExtractionOutput) map[string]bool {
 	checks := map[string]bool{"three_distinct_adult_rows": true, "relative_doses_not_converted": true, "baseline_dependencies_preserved": true, "method_not_assumed": true, "printed_boundaries_not_interpolated": true, "dialysis_context_preserved": false, "peritoneal_no_recommendation_preserved": false}
-	wants := []struct{ lo, hi, op, dose, interval string }{{"26", "50", "", "jedna dawka jednostkowa", "12"}, {"10", "25", "", "pół dawki jednostkowej", "12"}, {"", "10", "<", "pół dawki jednostkowej", "24"}}
+	// The source prints "co 12 godzin" and "co 24 godziny"; the exact row unit and
+	// the shared "godzin" stem are both literal source phrases.
+	wants := []struct {
+		lo, hi, op, dose, interval string
+		units                      []string
+	}{{"26", "50", "", "jedna dawka jednostkowa", "12", []string{"godzin"}}, {"10", "25", "", "pół dawki jednostkowej", "12", []string{"godzin"}}, {"", "10", "<", "pół dawki jednostkowej", "24", []string{"godziny", "godzin"}}}
 	all := strings.Builder{}
 	for _, f := range out.Findings {
 		for _, fact := range f.Facts {
@@ -235,7 +241,7 @@ func reviewMeronemSource(out ExtractionOutput) map[string]bool {
 				continue
 			}
 			matches++
-			checks["relative_doses_not_converted"] = checks["relative_doses_not_converted"] && values["dose_text"] == want.dose && values["interval_value"] == want.interval && values["interval_unit"] == "godzin" && values["dose_value"] == ""
+			checks["relative_doses_not_converted"] = checks["relative_doses_not_converted"] && values["dose_text"] == want.dose && values["interval_value"] == want.interval && slices.Contains(want.units, values["interval_unit"]) && values["dose_value"] == ""
 			checks["baseline_dependencies_preserved"] = checks["baseline_dependencies_preserved"] && strings.Contains(normalized(context.String()), "500 mg lub 1 g") && len(f.Unresolved) > 0
 			checks["method_not_assumed"] = checks["method_not_assumed"] && values["method"] == "" && strings.EqualFold(values["metric"], "klirens kreatyniny") && values["renal_unit"] == "ml/min"
 			checks["printed_boundaries_not_interpolated"] = checks["printed_boundaries_not_interpolated"] && values["lower_operator"] == "" && values["upper_operator"] == want.op

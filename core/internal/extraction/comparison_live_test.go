@@ -294,6 +294,10 @@ func outcome(callErr error, capture *captureLiveResponse) string {
 	if json.Unmarshal(capture.body, &response) == nil && len(response.Choices) == 1 && response.Choices[0].FinishReason == "length" {
 		return "truncated"
 	}
+	switch callErr.Error() {
+	case "provider output is not a strict finding envelope", "invalid finding envelope", "missing finding field":
+		return "malformed_output"
+	}
 	if strings.HasPrefix(callErr.Error(), "provider") {
 		return "provider_error"
 	}
@@ -440,7 +444,7 @@ func runComparison(m comparisonModel, doc comparisonDocument, input SourceInput,
 			record["source_checks_total"] = len(checks)
 		}
 	}
-	if record["outcome"] == "invalid_output" {
+	if record["outcome"] == "invalid_output" || record["outcome"] == "malformed_output" {
 		applyDiagnostic(record, runDir, capture.body, input, doc.Checks, write)
 	}
 	write(filepath.Join(runDir, "summary.json"), record)
@@ -520,7 +524,9 @@ func applyDiagnostic(record map[string]any, runDir string, response []byte, inpu
 	write(filepath.Join(runDir, "diagnostic-candidates.json"), drafts)
 }
 
-// Re-apply the per-finding diagnostic to a saved comparison without new requests.
+// Re-score a saved comparison with the current harness, without new requests:
+// reclassify outcomes, recompute Meronem checks and re-apply the diagnostic.
+// Provider responses are never modified.
 func TestRecordedComparisonDiagnostic(t *testing.T) {
 	dir := os.Getenv("RENALSAFE_COMPARISON_REDIAGNOSE")
 	if dir == "" {
@@ -545,18 +551,30 @@ func TestRecordedComparisonDiagnostic(t *testing.T) {
 		checks[doc.ProductID] = doc.Checks
 	}
 	for _, record := range runs {
-		if record["outcome"] != "invalid_output" {
-			continue
-		}
 		runDir, product := record["run_dir"].(string), record["product_id"].(string)
-		var input SourceInput
-		response, err := os.ReadFile(filepath.Join(runDir, "provider-response.json"))
-		if err != nil || readJSON(filepath.Join(dir, "sources", product+".json"), &input) != nil {
-			t.Fatal("saved response or source unavailable for", runDir)
+		if message, ok := record["error"].(string); ok {
+			switch message {
+			case "provider output is not a strict finding envelope", "invalid finding envelope", "missing finding field":
+				record["outcome"] = "malformed_output"
+			}
 		}
-		applyDiagnostic(record, runDir, response, input, checks[product], write)
+		switch record["outcome"] {
+		case "ok":
+			var result ExtractionResult
+			if checks[product] == "meronem" && readJSON(filepath.Join(runDir, "result.json"), &result) == nil {
+				results, passed := meronemChecks(result.Output)
+				record["source_checks"], record["source_checks_passed"], record["source_checks_total"] = results, passed, len(results)
+			}
+		case "invalid_output", "malformed_output":
+			var input SourceInput
+			response, err := os.ReadFile(filepath.Join(runDir, "provider-response.json"))
+			if err != nil || readJSON(filepath.Join(dir, "sources", product+".json"), &input) != nil {
+				t.Fatal("saved response or source unavailable for", runDir)
+			}
+			applyDiagnostic(record, runDir, response, input, checks[product], write)
+		}
+		record["scoring_version"] = 2
 		write(filepath.Join(runDir, "summary.json"), record)
-		t.Logf("%s / %s: %v", record["label"], product, record["finding_diagnostic"])
 	}
 	write(filepath.Join(dir, "runs.json"), runs)
 }

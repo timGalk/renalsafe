@@ -45,12 +45,14 @@ class ReportTest(unittest.TestCase):
             run.build_report(out)
             report = json.loads((out / 'report.json').read_text())
             self.assertEqual(report['models']['a']['meronem_all_checks_runs'], 1)
-            self.assertEqual(report['models']['a']['cost_usd'], 0.0)
+            self.assertIsNone(report['models']['a']['cost_usd'])  # no prices configured
             self.assertEqual(report['models']['b']['outcomes'], {'ok': 1, 'truncated': 1, 'invalid_output': 1})
             self.assertEqual(report['models']['b']['valid_output_rate'], 0.333)
             self.assertEqual(report['models']['b']['diagnostic_valid_findings'], '2/3')
             self.assertEqual(report['models']['b']['diagnostic_failures'], {'unsupported renal band': 1})
             self.assertEqual(report['band_agreement']['rpl-4282']['pairwise_jaccard'], {'a vs b': 0.5})
+            self.assertEqual(run.band_agreement([record(tmp, 'x', 'none'), record(tmp, 'y', 'none')], ['x', 'y'])
+                             ['none']['pairwise_jaccard'], {'x vs y': None})
             self.assertEqual(report['band_agreement']['rpl-4282']['majority_bands'], ['26.. ml/min'])
             with (out / 'blind_review.csv').open() as handle:
                 rows = list(csv.DictReader(handle))

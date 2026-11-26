@@ -236,7 +236,7 @@ def summarize_model(runs):
         'diagnostic_valid_findings': f'{sum(d["valid_findings"] for d in diagnosed)}/{sum(d["findings"] for d in diagnosed)}' if diagnosed else None,
         'diagnostic_meronem_checks': [f'{d["source_checks_passed"]}/{d["source_checks_total"]}' for d in diagnosed if 'source_checks_passed' in d],
         'diagnostic_failures': dict(Counter(f['error'] for d in diagnosed for f in d['failures'])),
-        'cost_usd': round(sum(c for r in runs if (c := r.get('cost_usd')) is not None), 4),
+        'cost_usd': round(sum(r['cost_usd'] for r in runs), 4) if all(r.get('cost_usd') is not None for r in runs) else None,
         'mean_input_tokens': round(mean(inputs)) if inputs else None,
         'mean_output_tokens': round(mean(outputs)) if outputs else None,
     }
@@ -256,7 +256,8 @@ def band_agreement(runs, labels):
         for i, a in enumerate(present):
             for b in present[i + 1:]:
                 union = bands[a] | bands[b]
-                pairs[f'{a} vs {b}'] = round(len(bands[a] & bands[b]) / len(union), 3) if union else 1.0
+                # Two models without banded findings agree on nothing measurable.
+                pairs[f'{a} vs {b}'] = round(len(bands[a] & bands[b]) / len(union), 3) if union else None
         agreement[doc] = {
             'bands_by_model': {label: sorted(bands[label]) for label in present},
             'majority_bands': sorted(b for b, n in counts.items() if n > len(present) / 2),
@@ -302,10 +303,18 @@ def blind_review(out, runs, seed):
     return len(rows)
 
 
+def fmt_cost(value):
+    return 'n/a' if value is None else f'{value:.4f}'
+
+
 def build_report(out, seed=2026):
     runs = json.loads((out / 'runs.json').read_text())
-    saved = out / 'models.json'
-    prices = {m['label']: m.get('price_usd_per_mtok') for m in json.loads(saved.read_text())['models']} if saved.exists() else {}
+    # Runs saved before prices existed fall back to the current models.json prices.
+    prices = {}
+    for config in [HERE / 'models.json', out / 'models.json']:
+        if config.exists():
+            prices.update({m['label']: m['price_usd_per_mtok'] for m in json.loads(config.read_text())['models']
+                           if m.get('price_usd_per_mtok')})
     for r in runs:
         r['cost_usd'] = request_cost(r.get('usage'), prices.get(r['label']))
     labels = list(dict.fromkeys(r['label'] for r in runs))
@@ -340,7 +349,7 @@ def build_report(out, seed=2026):
         lines.append(f'| {label} | {m["valid_output_rate"]} | {", ".join(m["meronem_checks_passed"]) or "–"} | '
                      f'{m["findings"]} | {m["banded_findings"]} | {m["formable_candidates"]} | {m["formation_rate"]} | '
                      f'{m["candidates_with_issues"]} | {m["mean_human_decisions"]} | {m["mean_elapsed_seconds"]} | '
-                     f'{m["mean_input_tokens"]} / {m["mean_output_tokens"]} | {m["cost_usd"]:.4f} |')
+                     f'{m["mean_input_tokens"]} / {m["mean_output_tokens"]} | {fmt_cost(m["cost_usd"])} |')
     lines += ['', '## Failures', '']
     failures = [f'- {label}: {dict(m["outcomes"])}' for label, m in models.items() if set(m['outcomes']) - {'ok'}]
     lines += failures or ['None.']
@@ -353,8 +362,14 @@ def build_report(out, seed=2026):
     lines += diagnostics or ['None.']
     lines += ['', '## Band agreement (consistency, not correctness)', '']
     for doc, a in report['band_agreement'].items():
-        pairs = ', '.join(f'{k}: {v}' for k, v in a['pairwise_jaccard'].items()) or 'single model'
-        lines.append(f'- **{doc}**: majority bands {a["majority_bands"] or "none"}; Jaccard {pairs}')
+        scored = {k: v for k, v in a['pairwise_jaccard'].items() if v is not None}
+        if not any(a['bands_by_model'].values()):
+            lines.append(f'- **{doc}**: no valid answer contained a renal band; not comparable')
+            continue
+        mean_j = round(mean(scored.values()), 3) if scored else None
+        lines.append(f'- **{doc}**: majority bands {a["majority_bands"] or "none"}; mean pairwise Jaccard {mean_j} '
+                     f'over {len(scored)} pair(s); bands by model: '
+                     + '; '.join(f'{label} {sorted(b) or "none"}' for label, b in a['bands_by_model'].items()))
     lines += ['', f'Blind review: `blind_review.csv` ({report["blind_review_rows"]} drafts). '
               'Keep `blind_review_key.json` away from reviewers.', '', '## Limitations', '']
     lines += [f'- {item}' for item in report['limitations']]
