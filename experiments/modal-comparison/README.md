@@ -1,9 +1,25 @@
-# Modal model comparison: rule extraction and formation
+# Hosted model comparison: rule extraction and formation
 
-Compares models served on Modal shared endpoints on the same pipeline the
+Compares models served on Modal shared endpoints, plus the production model
+gpt-5.4-mini through the app's own OpenAI adapter, on the same pipeline the
 application uses: the production extraction prompt, evidence resolver and
 validator, then an offline conversion of each finding into a PENDING rule draft.
 No rule is written to the database or approved.
+
+| Folder or file | Contents |
+|---|---|
+| `run.py`, `test_run.py` | runner (requests, scoring, reports, budget) and its offline tests |
+| `models.example.json`, `documents.json` | model template (copy to the ignored `models.json`) and the fixed document set |
+| `report/` | thesis-ready `REPORT.md`, `METHODS.md` and `runs.csv` (one row per request) |
+| `results/` | generated nine-model tables and `runs.tar.xz`, every saved run in one archive; see `results/README.md` |
+| `gold/` | blind gold-label template, guide and format checker |
+| `core/internal/extraction/experiment_*_test.go` | Go side of the harness (below) |
+
+The Go harness lives in the extraction package as `experiment_*_test.go` files:
+the Modal provider, the live comparison and re-scoring, validator v2 and the
+language analysis. They must call the pipeline's unexported internals, which Go
+only allows from the same package directory. As test files they are never
+compiled into the application.
 
 ## Configure
 
@@ -40,7 +56,8 @@ total past $30; `--spent` prints the running total. Costs are computed from
 reported token usage and the configured prices. Modal's billing dashboard is
 authoritative, and `--check` requests are not counted. Every run
 sends full input (no retrieval) with a 300-second deadline (`--timeout-seconds`).
-Results go to `outputs/modal-comparison/<timestamp>/`. To rebuild a report
+Results go to `results/<timestamp>/` (ignored by Git while unpacked). Run `--pack` to fold
+finished runs into `results/runs.tar.xz`, the versioned archive. To rebuild a report
 without new requests, use `--report <dir>`.
 
 ## What is measured

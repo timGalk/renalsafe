@@ -326,8 +326,9 @@ gold-label template, production-model baseline. Remaining budget: 19.46 USD.
 | `experiments/modal-comparison/report/runs.csv` | one row per request (189), all metrics in this report |
 | `experiments/modal-comparison/README.md` | how to run the harness |
 | `experiments/modal-comparison/gold/` | gold-label template, guide and format checker (`run.py --check-gold`) |
-| `outputs/modal-comparison/combined-nine-models/` | merged report, raw runs and blinded review sheet (not in Git) |
-| `outputs/modal-comparison/<timestamp>/runs/<model>/<doc>/run-N/` | raw provider response, summary, result, drafts per request (not in Git) |
+| `experiments/modal-comparison/results/generated-report.md` | harness-generated tables for all nine models |
+| `experiments/modal-comparison/results/runs.tar.xz` | every request: raw provider response, summary, validated result and drafts, plus the blinded review sheet |
+| `experiments/modal-comparison/results/README.md` | what is in the archive and how to reproduce the scores |
 
 `runs.csv` columns: model, provider (modal or openai), served_model, document, active_substance, repeat, outcome_v1, outcome_v2,
 error_v1, findings/banded/formable (v1 and v2), meronem_checks_v1/v2, diag_valid_findings,

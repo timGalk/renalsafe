@@ -24,6 +24,8 @@ from statistics import mean
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+# Every run and combined report is stored here and versioned with the experiment.
+RESULTS = HERE / 'results'
 # Conservative per-request input estimate for the cost ceiling; the pinned
 # documents serialize to about 10-15k tokens, under half of this.
 CEILING_INPUT_TOKENS = 40000
@@ -111,6 +113,12 @@ def check_connection(models, env):
     return 1 if failed else 0
 
 
+def run_path(record):
+    """A saved run directory; paths are stored relative to the repository root."""
+    path = Path(record['run_dir'])
+    return path if path.is_absolute() else ROOT / path
+
+
 def select(items, key, only, kind):
     if not only:
         return items
@@ -152,7 +160,7 @@ def run_models(args):
 
     env, _ = modal_env(models)
 
-    out = ROOT / 'outputs' / 'modal-comparison' / datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+    out = RESULTS / datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     out.mkdir(parents=True, mode=0o700)
     (out / 'models.json').write_text(json.dumps({'models': models}, indent=2) + '\n')
     (out / 'documents.json').write_text(json.dumps({'documents': documents}, indent=2) + '\n')
@@ -207,21 +215,92 @@ def ceiling(model):
     return CEILING_INPUT_TOKENS * price['input'] / 1e6 + max_tokens * price['output'] / 1e6
 
 
+# Finished runs are packed into one archive; see results/README.md.
+ARCHIVE = 'runs.tar.xz'
+
+
+def saved_comparisons():
+    """Yield (name, models.json text or None, [summary dicts]) for every saved run,
+    unpacked under results/ or packed in the archive; a run unpacked from the
+    archive is counted once."""
+    unpacked = set()
+    for comparison in sorted(RESULTS.iterdir()) if RESULTS.exists() else []:
+        if comparison.is_dir():
+            unpacked.add(comparison.name)
+            saved = comparison / 'models.json'
+            yield (comparison.name, saved.read_text() if saved.exists() else None,
+                   [json.loads(f.read_text()) for f in comparison.glob('runs/*/*/run-*/summary.json')])
+    archive = RESULTS / ARCHIVE
+    if archive.exists():
+        import tarfile
+        configs, summaries = {}, defaultdict(list)
+        with tarfile.open(archive, 'r:xz') as tar:
+            for member in tar:
+                parts = member.name.split('/')
+                if not member.isfile() or parts[0] in unpacked:
+                    continue
+                if len(parts) == 2 and parts[1] == 'models.json':
+                    configs[parts[0]] = tar.extractfile(member).read().decode()
+                elif parts[-1] == 'summary.json' and len(parts) >= 3 and parts[1] == 'runs':
+                    summaries[parts[0]].append(json.loads(tar.extractfile(member).read()))
+        for name in sorted(set(configs) | set(summaries)):
+            yield name, configs.get(name), summaries[name]
+
+
+def pack():
+    """Fold every unpacked run under results/ into the archive, then remove the folders."""
+    import io
+    import lzma
+    import shutil
+    import tarfile
+    archive = RESULTS / ARCHIVE
+    unpacked = sorted(d for d in RESULTS.iterdir() if d.is_dir())
+    if not unpacked:
+        print('Nothing to pack.')
+        return 0
+    files = {}
+    if archive.exists():
+        with tarfile.open(archive, 'r:xz') as tar:
+            for member in tar:
+                if member.isfile() and member.name.split('/')[0] not in {d.name for d in unpacked}:
+                    files[member.name] = tar.extractfile(member).read()
+    for directory in unpacked:
+        for f in directory.rglob('*'):
+            if f.is_file():
+                files[f.relative_to(RESULTS).as_posix()] = f.read_bytes()
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode='w', format=tarfile.PAX_FORMAT) as tar:
+        for name in sorted(files):   # fixed order and metadata: the same runs give the same archive
+            info = tarfile.TarInfo(name)
+            info.size, info.mtime, info.mode = len(files[name]), 1795737600, 0o644
+            tar.addfile(info, io.BytesIO(files[name]))
+    data = lzma.compress(buffer.getvalue(), preset=9 | lzma.PRESET_EXTREME)
+    temporary = archive.with_suffix('.tmp')
+    temporary.write_bytes(data)
+    with tarfile.open(temporary, 'r:xz') as tar:
+        if sorted(m.name for m in tar if m.isfile()) != sorted(files):
+            temporary.unlink()
+            raise SystemExit('Archive verification failed; nothing was removed.')
+    temporary.replace(archive)
+    for directory in unpacked:
+        shutil.rmtree(directory)
+    print(f'Packed {len(unpacked)} run folder(s); {archive.name} holds {len(files)} files, {len(data) / 1e6:.1f} MB.')
+    return 0
+
+
 def spent(prices_by_label):
     """Actual cost of every saved comparison request, using each comparison's saved prices."""
     total, unpriced = 0.0, 0
-    # Per-request summaries also cover comparisons that were interrupted before runs.json.
-    for comparison in (ROOT / 'outputs' / 'modal-comparison').iterdir():
-        saved = comparison / 'models.json'
-        # Configured prices cover every model, including runs saved before prices existed.
-        prices = {m['label']: m['price_usd_per_mtok'] for m in json.loads((HERE / 'models.json').read_text())['models']
+    configured = {m['label']: m['price_usd_per_mtok'] for m in json.loads((HERE / 'models.json').read_text())['models']
                   if m.get('price_usd_per_mtok')} if (HERE / 'models.json').exists() else {}
+    for _, saved, summaries in saved_comparisons():
+        # Configured prices cover every model, including runs saved before prices existed.
+        prices = dict(configured)
         prices.update(prices_by_label)
-        if saved.exists():
-            prices.update({m['label']: m['price_usd_per_mtok'] for m in json.loads(saved.read_text())['models']
+        if saved:
+            prices.update({m['label']: m['price_usd_per_mtok'] for m in json.loads(saved)['models']
                            if m.get('price_usd_per_mtok')})
-        for summary in comparison.glob('runs/*/*/run-*/summary.json'):
-            r = json.loads(summary.read_text())
+        for r in summaries:
             cost = request_cost(r.get('usage'), prices.get(r['label']))
             if cost is None:
                 unpriced += 1
@@ -333,7 +412,7 @@ def blind_review(out, runs, seed):
             status, name = 'rejected_answer_diagnostic', 'diagnostic-candidates.json'
         else:
             continue
-        drafts = json.loads((Path(r['run_dir']) / name).read_text())
+        drafts = json.loads((run_path(r) / name).read_text())
         for d in drafts:
             qualifiers = (d['rule'].get('conditions') or {}).get('unmodeled', [])
             band = d.get('printed_band') or {}
@@ -492,7 +571,7 @@ def agreement_lines(agreement):
 
 def combine(sources, name):
     """Merge saved comparisons into one report; repeats are renumbered per model and document."""
-    out = ROOT / 'outputs' / 'modal-comparison' / f'combined-{name}'
+    out = RESULTS / f'combined-{name}'
     out.mkdir(parents=True, exist_ok=True, mode=0o700)
     runs, models, documents, count = [], {}, {}, Counter()
     for source in sources:
@@ -607,8 +686,9 @@ def main():
     parser.add_argument('--dry-run', action='store_true', help='Print the plan and request count without calling Modal.')
     parser.add_argument('--check', action='store_true', help='Send one tiny request per model to test the connection.')
     parser.add_argument('--combine', nargs='+', metavar='DIR', help='Merge saved comparisons (already re-scored) into one report.')
-    parser.add_argument('--name', default='all', help='Name for --combine output (outputs/modal-comparison/combined-NAME).')
+    parser.add_argument('--name', default='all', help='Name for --combine output (results/combined-NAME).')
     parser.add_argument('--check-gold', action='store_true', help='Check the format of the gold labels in gold/.')
+    parser.add_argument('--pack', action='store_true', help='Fold unpacked runs under results/ into results/runs.tar.xz.')
     parser.add_argument('--report', metavar='DIR', help='Rebuild the report from an existing output directory; no requests.')
     args = parser.parse_args()
     if not 1 <= args.repeats <= 5:
@@ -622,6 +702,8 @@ def main():
         total, unpriced = spent(labels)
         print(f'Spent on saved comparison runs: ${total:.4f}' + (f' (+{unpriced} unpriced requests)' if unpriced else ''))
         return 0
+    if args.pack:
+        return pack()
     if args.check_gold:
         return check_gold()
     if args.combine:

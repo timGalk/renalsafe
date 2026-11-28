@@ -95,13 +95,13 @@ class CombineTest(unittest.TestCase):
                 (d / 'models.json').write_text(json.dumps({'models': [{'label': 'a'}]}))
                 (d / 'documents.json').write_text(json.dumps({'documents': [{'product_id': 'rpl-4282'}]}))
                 dirs.append(d)
-            original = run.ROOT
-            run.ROOT = Path(tmp)
+            original = run.RESULTS
+            run.RESULTS = Path(tmp) / 'results'
             try:
                 run.combine(dirs, 'test')
             finally:
-                run.ROOT = original
-            merged = json.loads((Path(tmp) / 'outputs/modal-comparison/combined-test/runs.json').read_text())
+                run.RESULTS = original
+            merged = json.loads((Path(tmp) / 'results/combined-test/runs.json').read_text())
             self.assertEqual([(r['repeat'], r['source_comparison']) for r in merged], [(1, 'first'), (2, 'second')])
 
 
@@ -130,3 +130,40 @@ class GoldTest(unittest.TestCase):
             self.assertNotIn('#1)', output)
             for message in ['upper_operator', 'lower_value must not exceed', 'page must be', 'source_quote not found', 'confidence']:
                 self.assertIn(message, output)
+
+
+class ArchiveTest(unittest.TestCase):
+    def test_spent_reads_packed_runs_once(self):
+        import tarfile
+        with tempfile.TemporaryDirectory() as tmp:
+            results = Path(tmp) / 'results'
+            run_dir = results / '20260101T000000Z' / 'runs' / 'a' / 'rpl-4282' / 'run-1'
+            run_dir.mkdir(parents=True)
+            (results / '20260101T000000Z' / 'models.json').write_text(json.dumps(
+                {'models': [{'label': 'a', 'price_usd_per_mtok': {'input': 1.0, 'output': 2.0}}]}))
+            (run_dir / 'summary.json').write_text(json.dumps(
+                {'label': 'a', 'usage': {'prompt_tokens': 1000000, 'completion_tokens': 1000000}}))
+            with tarfile.open(results / run.ARCHIVE, 'w:xz') as tar:
+                tar.add(results / '20260101T000000Z', arcname='20260101T000000Z')
+            original = run.RESULTS
+            run.RESULTS = results
+            try:
+                self.assertEqual(run.spent({}), (3.0, 0))      # unpacked and packed: counted once
+                import shutil
+                shutil.rmtree(results / '20260101T000000Z')
+                self.assertEqual(run.spent({}), (3.0, 0))      # packed only
+                second = results / '20260102T000000Z' / 'runs' / 'a' / 'rpl-4282' / 'run-1'
+                second.mkdir(parents=True)
+                (results / '20260102T000000Z' / 'models.json').write_text(
+                    json.dumps(
+                        {'models': [{'label': 'a', 'price_usd_per_mtok': {'input': 1.0, 'output': 2.0}}]}))
+                (second / 'summary.json').write_text(json.dumps(
+                    {'label': 'a', 'usage': {'prompt_tokens': 1000000, 'completion_tokens': 0}}))
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(run.pack(), 0)
+                self.assertFalse(second.exists())
+                with tarfile.open(results / run.ARCHIVE, 'r:xz') as tar:
+                    self.assertEqual(len([m for m in tar if m.isfile()]), 4)
+                self.assertEqual(run.spent({}), (4.0, 0))      # both runs, from the archive
+            finally:
+                run.RESULTS = original

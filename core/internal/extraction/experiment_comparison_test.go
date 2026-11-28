@@ -411,7 +411,7 @@ func TestLiveModelComparison(t *testing.T) {
 		}
 	}
 
-	root := filepath.Clean("../../..")
+	root := filepath.Clean(repoRoot)
 	inputs := make([]SourceInput, len(documents))
 	for i, doc := range documents {
 		loadCtx, cancel := context.WithTimeout(t.Context(), time.Minute)
@@ -477,12 +477,32 @@ func comparisonProvider(m comparisonModel) (Provider, *http.Client, map[string]a
 	return p, p.client, p.GenerationSettings(), nil
 }
 
+// Saved run paths are relative to the repository root, so results stay usable
+// after the repository is moved or cloned.
+const repoRoot = "../../.."
+
+func repoPath(path string) string {
+	root, _ := filepath.Abs(repoRoot)
+	abs, _ := filepath.Abs(path)
+	if rel, err := filepath.Rel(root, abs); err == nil && !strings.HasPrefix(rel, "..") {
+		return filepath.ToSlash(rel)
+	}
+	return abs
+}
+
+func fromRepo(path string) string {
+	if filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(repoRoot, filepath.FromSlash(path))
+}
+
 // runComparison makes one paid request and saves its artifacts and summary.
 func runComparison(m comparisonModel, doc comparisonDocument, input SourceInput, repeat int, dir string, timeoutSeconds int, write func(string, any)) map[string]any {
 	runDir := filepath.Join(dir, "runs", m.Label, doc.ProductID, "run-"+strconv.Itoa(repeat))
 	record := map[string]any{"label": m.Label, "requested_model": m.Model, "product_id": doc.ProductID,
 		"active_substance": doc.Substance, "repeat": repeat, "source_digest": domain.Digest(input),
-		"rules_created": 0, "rules_approved": 0, "run_dir": runDir}
+		"rules_created": 0, "rules_approved": 0, "run_dir": repoPath(runDir)}
 	provider, client, settings, _ := comparisonProvider(m)
 	capture := &captureLiveResponse{base: http.DefaultTransport}
 	client.Transport = capture
@@ -624,7 +644,7 @@ func TestRecordedComparisonDiagnostic(t *testing.T) {
 		checks[doc.ProductID] = doc.Checks
 	}
 	for _, record := range runs {
-		runDir, product := record["run_dir"].(string), record["product_id"].(string)
+		runDir, product := fromRepo(record["run_dir"].(string)), record["product_id"].(string)
 		if message, ok := record["error"].(string); ok {
 			switch message {
 			case "provider output is not a strict finding envelope", "invalid finding envelope", "missing finding field":
