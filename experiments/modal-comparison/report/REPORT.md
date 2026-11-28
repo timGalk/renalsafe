@@ -2,7 +2,8 @@
 
 Status report, 28 November 2026. Branch `experiment/modal-model-comparison`.
 This file is self-contained so it can be handed to another assistant or a reviewer
-without access to the repository. The per-request data is in `runs.csv` next to it.
+without access to the repository. Next to it: `runs.csv` (one row per request) and
+`METHODS.md` (the thesis Methods section). Section 10 describes the repository layout.
 
 ## 1. Summary
 
@@ -303,7 +304,7 @@ Summaries in English are allowed by the prompt.
 
 ## 9. Status and next steps
 
-Done: harness, 189 requests, v1/v2 scoring, diagnostics, language analysis, Methods section draft,
+Done: harness, 189 requests, repository restructured for review (results archived), v1/v2 scoring, diagnostics, language analysis, Methods section draft,
 gold-label template, production-model baseline. Remaining budget: 19.46 USD.
 
 1. **Gold labels (no API cost, highest value):** fill `gold/gold_regimens.csv` from the PDFs, blind to model
@@ -318,17 +319,63 @@ gold-label template, production-model baseline. Remaining budget: 19.46 USD.
 5. **Application decision (after the thesis numbers):** whether to adopt v2-style band parsing in the app;
    that needs a prompt change and new runs.
 
-## 10. Files
+## 10. Repository layout
 
-| Path (repository) | Contents |
+Repository: github.com/timGalk/renalsafe, branch `experiment/modal-model-comparison`,
+not merged into `main`. On 28 November 2026 the branch history was rewritten once
+(commit `bc7d06a`) so that the raw results are stored only in compressed form.
+
+```
+renalsafe/
+├── README.md                          project overview; links to the experiments index
+├── core/internal/extraction/          production extraction pipeline (Go)
+│   ├── openai.go, nvidia.go, evidence.go, model.go, …     the code under test
+│   └── experiment_*_test.go           the experiment's Go harness (see below)
+├── data/sources/pl-2026-11-09/        pinned ChPL PDFs, extracted text and manifest
+└── experiments/
+    ├── README.md                      index of all experiments, status and results
+    ├── modal-comparison/              THIS experiment
+    │   ├── README.md                  layout and how to run
+    │   ├── run.py, test_run.py        runner (requests, scoring, reports, budget) and offline tests
+    │   ├── documents.json             the 7 documents and their declared product context
+    │   ├── models.example.json        model configuration template (real one is private)
+    │   ├── report/                    REPORT.md (this file), METHODS.md, runs.csv
+    │   ├── results/
+    │   │   ├── README.md              what is in the archive; how to reproduce
+    │   │   ├── generated-report.md    harness-generated tables for all nine models
+    │   │   └── runs.tar.xz            all 191 requests, unmodified (1.9 MB; 30 MB unpacked)
+    │   └── gold/                      blind gold-label template, guide, format checker
+    ├── model-comparison-v2/           earlier local Qwen/MedGemma notebook experiment
+    └── model-comparison/              superseded first notebook harness
+```
+
+| Path | Contents |
 |---|---|
-| `experiments/modal-comparison/report/REPORT.md` | this report |
-| `experiments/modal-comparison/report/runs.csv` | one row per request (189), all metrics in this report |
-| `experiments/modal-comparison/README.md` | how to run the harness |
-| `experiments/modal-comparison/gold/` | gold-label template, guide and format checker (`run.py --check-gold`) |
-| `experiments/modal-comparison/results/generated-report.md` | harness-generated tables for all nine models |
-| `experiments/modal-comparison/results/runs.tar.xz` | every request: raw provider response, summary, validated result and drafts, plus the blinded review sheet |
-| `experiments/modal-comparison/results/README.md` | what is in the archive and how to reproduce the scores |
+| `report/REPORT.md`, `report/METHODS.md` | this report and the Methods section |
+| `report/runs.csv` | one row per request (189), all metrics in this report |
+| `results/generated-report.md` | outcome matrices, diagnostics, band agreement and language tables as generated |
+| `results/runs.tar.xz` | per request: raw provider response (tokens redacted), summary with every score, validated findings and PENDING drafts; per run: configuration, source inputs, report; plus the blinded review sheet and its key |
+| `gold/` | `gold_documents.csv` (pages to read per document), `gold_regimens.csv` (empty rows to fill from the PDFs) and the labelling guide |
+| `core/internal/extraction/experiment_modal_test.go` | test-only Modal chat provider |
+| `core/internal/extraction/experiment_comparison_test.go` | live comparison, outcome classification, rule-formation drafts, per-finding diagnostic, offline re-scoring |
+| `core/internal/extraction/experiment_bands_v2_test.go` | exploratory validator v2 |
+| `core/internal/extraction/experiment_language_test.go` | Polish-language analysis |
+
+The Go harness sits in the production package because it must call the pipeline's
+unexported functions, which Go allows only from the same directory. As `_test.go`
+files it is never compiled into the application. The only production-code change is
+that band and operator checks go through a named policy (`bandPolicy`) whose default
+is the unchanged strict rule.
+
+Private files stay out of Git: API tokens (`.env`) and the real `models.json` with the
+Modal endpoints. Saved configurations show the endpoint host as `<workspace>`.
+
+**Reproduce the scores offline** (no model is contacted):
+
+```sh
+tar -xJf experiments/modal-comparison/results/runs.tar.xz -C experiments/modal-comparison/results
+python3 experiments/modal-comparison/run.py --report experiments/modal-comparison/results/20261128T103243Z
+```
 
 `runs.csv` columns: model, provider (modal or openai), served_model, document, active_substance, repeat, outcome_v1, outcome_v2,
 error_v1, findings/banded/formable (v1 and v2), meronem_checks_v1/v2, diag_valid_findings,
