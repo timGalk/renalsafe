@@ -1,4 +1,4 @@
-# RenalSafe: comparison of Modal-hosted LLMs for renal rule extraction from Polish ChPLs
+# RenalSafe: comparison of LLMs for renal rule extraction from Polish ChPLs
 
 Status report, 28 November 2026. Branch `experiment/modal-model-comparison`.
 This file is self-contained so it can be handed to another assistant or a reviewer
@@ -6,16 +6,21 @@ without access to the repository. The per-request data is in `runs.csv` next to 
 
 ## 1. Summary
 
-Eight models served on Modal shared endpoints extracted renal dose-adjustment rules
-from 7 official Polish Summaries of Product Characteristics (ChPL), 3 times each:
-168 requests, 10.30 USD of a 30 USD budget, all on 26 November 2026.
+Nine models extracted renal dose-adjustment rules from 7 official Polish Summaries of Product
+Characteristics (ChPL), 3 times each: 189 requests, 10.54 USD of a 30 USD budget. Eight open-weight
+models ran on Modal shared endpoints (26 November 2026). The application's production model,
+**gpt-5.4-mini**, ran through the unchanged production OpenAI adapter as a baseline (28 November 2026).
 
-- **Under the application's own validator (v1), 65 of 168 answers (39%) were accepted.**
-  Per model, the validity rate ranged from 14% (GLM 5.3) to 52% (DeepSeek V4.1 Flash 1017, Muse Spark Open).
+- **gpt-5.4-mini, the production model, had the highest validity: 12 of 21 (57%)**, passed
+  Meronem 7/7 in all three repeats, answered in about 7 s and cost 0.24 USD for 21 requests.
+  Its schema-enforced output never failed as malformed JSON and never truncated.
+- **Under the application's own validator (v1), 77 of 189 answers (41%) were accepted.**
+  Per model, the validity rate ranged from 14% (GLM 5.3) to 57% (gpt-5.4-mini).
 - **Much of the rejection comes from the validator, not the models.** Polish ChPLs often print
   renal bands in words ("mniejszy niż 50 ml/min") or as descending ranges ("50-31"), which
   v1 cannot accept. An exploratory validator (v2) that accepts them raises acceptance to
-  93 of 168 (55%); Kimi K3.1 Pro rises from 43% to 76%, DeepSeek from 52% to 86%.
+  107 of 189 (57%); Kimi K3.1 Pro rises from 43% to 76%, DeepSeek from 52% to 86%,
+  gpt-5.4-mini only from 57% to 67%, because it copies descending ranges in reversed order.
 - **Accepted answers are consistent and, where checked, correct.** Every accepted Meronem
   answer from every model passed all 7 automatic source checks, and models with accepted
   answers extracted the same renal bands for each document (one Kimi answer added one extra Meronem row).
@@ -23,8 +28,9 @@ from 7 official Polish Summaries of Product Characteristics (ChPL), 3 times each
   budget on 37 requests (GLM 5.3: 18 of 21). Their `reasoning_effort: none` setting did not stop it.
 - **4-bit quantisation showed no measurable effect:** GLM 5.3 Flash NVFP4 and GLM 5.3 Flash
   behaved almost identically, at a third of the price.
-- **No Polish surface-handling problems were found:** no value was translated into English and
-  no diacritics were lost; worded Polish comparisons were understood by every model that answered.
+- **Polish surface handling is mostly sound.** No model dropped diacritics, and worded Polish
+  comparisons were understood by every model that answered. The only translations came from
+  gpt-5.4-mini (6 unit values written as "hours" instead of the printed Polish unit).
 - **Correctness beyond Meronem is not yet measured.** A blind gold-label template exists; labelling is pending.
 
 ## 2. Context
@@ -81,7 +87,10 @@ The experiment asks four questions:
 Colistin was excluded: its PDF starts with an XMP packet before `%PDF-`, which the app's upload
 check rejects (4 other corpus PDFs too). Inputs were about 10,000–15,000 prompt tokens.
 
-### Models (Modal "Model APIs", shared per-token endpoints, region us-west)
+### Models
+
+Eight open-weight models ran on Modal "Model APIs" (shared per-token endpoints, region us-west).
+The production model ran through the app's own OpenAI adapter; see the note under the table.
 
 | Model | Served ID | Total / active params | Price in / cached / out (USD per 1M) | `reasoning_effort` sent |
 |---|---|---|---|---|
@@ -93,6 +102,12 @@ check rejects (4 other corpus PDFs too). Inputs were about 10,000–15,000 promp
 | Muse Spark Open | meta-models/Muse-Spark-Open-816B-A42B | 816B / 42B | 1.25 / 0.15 / 4.25 | low |
 | Qwen3.8-Max | Qwen/Qwen3.8-2.4T-A95B | 2.4T / 95B | 2.00 / 0.25 / 6.00 | low |
 | Kimi K3.1 Pro | moonshotai/Kimi-K3.1-Pro | 2.8T / 104B | 2.00 / 0.20 / 10.00 | not sent |
+| **gpt-5.4-mini** (production) | gpt-5.4-mini (served snapshot gpt-5.4-mini-2026-03-17) | not published | 0.75 / 0.075 / 4.50 | low |
+
+**The gpt-5.4-mini arm differs by design:** it uses OpenAI's Responses API with a **strict,
+provider-enforced JSON schema**, a **10,000-token output cap** (the production value) and
+`store: false`, exactly as the app runs it. Prompt, documents, validator and scoring are identical.
+Schema enforcement rules out malformed JSON, which the Modal models (prompt-only schema) could produce.
 
 Policy: `low` where a model documents `reasoning_effort` (the app's production value); not sent
 where undocumented; `none` for both GLM Flash variants to keep that pair identical. All models:
@@ -106,6 +121,8 @@ each on its own endpoint; each model's requests ran sequentially. A response cou
 HTTP 200, one choice, `finish_reason: stop`, no tool calls and the requested model ID. Costs were
 computed from reported token usage × list price; a runner guard refused any run whose worst case
 could exceed 30 USD.
+
+The gpt-5.4-mini run (21 requests, sequential) was made on 28 November 2026 with the same harness.
 
 **Pilot (excluded from the main results):** GLM 5.3 Flash NVFP4 on Meronem, twice.
 At 10,000 tokens it was truncated after 65 s (9,337 of 10,000 output tokens were reasoning).
@@ -141,6 +158,7 @@ findings were valid, and the 7th encoded "większym niż 50" ("greater than 50")
 
 | Model | Valid v1 | Valid v2 | Outcomes v1 | Meronem checks (valid answers, v2) | Formable drafts v1 / v2 | Mean time | Mean out tokens (reasoning) | Cost |
 |---|---|---|---|---|---|---|---|---|
+| **gpt-5.4-mini** (production) | **57%** | 67% | 12 ✓, 9 ✗ | 7/7 ×3 | 10 / 11 | 7 s | 1,764 (524) | $0.24 |
 | DeepSeek V4.1 Flash 1017 | 52% | **86%** | 11 ✓, 10 ✗ | 7/7 ×3 | 6 / 23 | 43 s | 10,409 (8,268) | $0.25 |
 | Muse Spark Open | 52% | 71% | 11 ✓, 9 ✗, 1 M | 7/7 ×3 | 12 / 21 | **6 s** | 1,924 (679) | $0.28 |
 | Qwen3.8-Max | 48% | 67% | 10 ✓, 8 ✗, 3 M | 7/7 ×1 | 6 / 12 | 28 s | 8,169 (6,011) | $1.25 |
@@ -150,7 +168,7 @@ findings were valid, and the 7th encoded "większym niż 50" ("greater than 50")
 | Inkling 2 Small | 19% | 24% | 4 ✓, 4 ✗, 13 M | 7/7 ×2 | 6 / 6 | 19 s | 4,390 (1,040) | $0.15 |
 | GLM 5.3 | 14% | 14% | 3 ✓, 18 T | none valid | 1 / 1 | 118 s | 31,682 (31,422) | $3.08 |
 
-Mean prompt size was 10,850–14,713 tokens. Cost per valid v1 answer: DeepSeek $0.02, Muse $0.03,
+Mean prompt size was 10,850–14,713 tokens. Cost per valid v1 answer: gpt-5.4-mini $0.02, DeepSeek $0.02, Muse $0.03,
 NVFP4 $0.03, Inkling $0.04, GLM Flash $0.09, Qwen $0.13, Kimi $0.46, GLM 5.3 $1.03.
 
 ### 5.2 Outcome per document and repeat (three symbols = repeats 1, 2, 3)
@@ -167,20 +185,24 @@ NVFP4 $0.03, Inkling $0.04, GLM Flash $0.09, Qwen $0.13, Kimi $0.46, GLM 5.3 $1.
 | Kimi K3.1 Pro | ✗✗✓ | ✗✗T | ✗✗✗ | ✗✗✗ | ✓✓✓ | ✓✓✓ | ✓✓✗ |
 | Muse Spark Open | ✓✓✓ | ✗✗M | ✗✗✗ | ✗✗✗ | ✓✓✓ | ✓✓✓ | ✓✓✗ |
 | Qwen3.8-Max | ✓MM | ✗✗✗ | ✗M✗ | ✗✗✗ | ✓✓✓ | ✓✓✓ | ✓✓✓ |
+| **gpt-5.4-mini** | ✓✓✓ | ✗✗✗ | ✗✗✗ | ✗✗✗ | ✓✓✓ | ✓✓✓ | ✓✓✓ |
 
-**Accepted answers per document (of 24):**
+Under v2, gpt-5.4-mini becomes valid on amikacin in 2 of 3 repeats; vancomycin and ceftazidime stay
+rejected (reversed descending bounds).
+
+**Accepted answers per document (of 27, all nine models):**
 
 | Document | v1 | v2 | What v1 trips on |
 |---|---|---|---|
-| Meronem | 10 | 18 | elderly row "większym niż 50" |
+| Meronem | 13 | 21 | elderly row "większym niż 50" |
 | ceftazidime | 0 | 1 | descending ranges; several tables; other strict checks |
-| vancomycin | 0 | 9 | worded bands |
-| amikacin | 0 | 10 | worded bound |
-| tramadol | 20 | 20 | (mostly GLM truncation / Inkling format) |
-| linezolid | 18 | 18 | (same) |
-| digoxin | 17 | 17 | (same) |
+| vancomycin | 0 | 9 | worded bands; reversed descending bounds |
+| amikacin | 0 | 12 | worded bound |
+| tramadol | 23 | 23 | (mostly GLM truncation / Inkling format) |
+| linezolid | 21 | 21 | (same) |
+| digoxin | 20 | 20 | (same) |
 
-Overall: v1 65 ✓, 48 ✗, 37 T, 18 M; v2 93 ✓, 20 ✗, 37 T, 18 M.
+Overall (189 requests): v1 77 ✓, 57 ✗, 37 T, 18 M; v2 107 ✓, 27 ✗, 37 T, 18 M.
 
 ### 5.3 Why answers were rejected (per-finding diagnostic, v1)
 
@@ -193,6 +215,7 @@ Overall: v1 65 ✓, 48 ✗, 37 T, 18 M; v2 93 ✓, 20 ✗, 37 T, 18 M.
 | Inkling 2 Small | 40 / 176 | malformed envelope 117 (evidence references written as bare strings) |
 | GLM 5.3 Flash NVFP4 | 21 / 25 | unsupported renal band 3 |
 | GLM 5.3 Flash | 14 / 19 | malformed envelope 3 (extra top-level "notes" field) |
+| gpt-5.4-mini | 21 / 74 | unsupported renal band 28, invalid (reversed) bounds 13, unsupported source phrase 10 |
 
 "Unsupported renal band" is almost entirely worded or descending bands (section 5.2).
 
@@ -224,17 +247,24 @@ NVFP4 2/2, DeepSeek 3/4, Kimi 2/3, GLM Flash 1/2.
 | DeepSeek V4.1 Flash 1017 | 97% | 6 | 0 | 0 | 5 | 33 | 8 | 0 | 6 / 180 |
 | Muse Spark Open | 95% | 10 | 0 | 0 | 4 | 32 | 0 | 10 | 2 / 92 |
 | Inkling 2 Small | 90% | 27 | 0 | 0 | 17 | 31 | 8 | 0 | 95 / 102 |
+| **gpt-5.4-mini** | 86% | 25 | **6** | 0 | 13 | 6 | **22** | 14 | 29 / 76 |
 
 "Wrong block cited" = the phrase is copied exactly but attributed to a different evidence block
 (a citation error, not a language error). Inkling also had 9 other unsupported phrases.
 
 Non-exact phrases are mostly dose phrases joined across table columns ("1 g do 3 g na 24 godziny"),
-a table-layout effect. Ten Qwen and ten Muse bands were single values (haemofiltration table, residual
+a table-layout effect. gpt-5.4-mini's 6 translations were all the interval unit ("hours"). Ten Qwen and ten Muse bands were single values (haemofiltration table, residual
 clearance 0/5/10/15/20 ml/min) forced into ranges such as 5–5: the schema has no single-value kind.
 Summaries in English are allowed by the prompt.
 
 ## 6. Tendencies per model
 
+- **gpt-5.4-mini (production):** the most reliable under the app's validator (57%), fast (~7 s),
+  terse (~1,800 output tokens, ~500 reasoning) and cheap; Meronem 7/7 in every repeat; stable bands.
+  Thanks to schema enforcement and a short output it never truncated or produced malformed JSON. Its
+  weaknesses are literal-mindedness on layout: it copies descending ranges in printed (reversed) order
+  most often of all models (22 bands), forces single values into ranges, cites the wrong block more
+  often (25), and is the only model that translated values (interval unit "hours").
 - **Muse Spark Open:** terse and fast (6 s, ~1,900 output tokens, little reasoning); passed Meronem in all
   3 repeats; most stable bands; most formable drafts under v1. Never valid on ceftazidime; forces single
   values into ranges.
@@ -266,14 +296,15 @@ Summaries in English are allowed by the prompt.
 - 7 documents × 3 repeats: descriptive only, no significance tests or overall ranking.
 - Validator v2 and correction 1 were made after seeing results; v1 remains the primary measure.
 - Reasoning controls differ and cannot be disabled for GLM; results depend on configuration and the 32,768 cap.
-- No schema enforcement, which penalises models such as Qwen that support it.
+- No schema enforcement for the Modal models, which penalises models such as Qwen that support it;
+  gpt-5.4-mini ran with enforcement and a 10,000-token cap, as in production, so it is a baseline, not a like-for-like arm.
 - No English control, so Polish effects cannot be separated from task difficulty.
-- Convenience sample of documents; hosted models may change after 26 November 2026.
+- Convenience sample of documents; hosted models may change after the run dates (26 and 28 November 2026).
 
 ## 9. Status and next steps
 
-Done: harness, 168 requests, v1/v2 scoring, diagnostics, language analysis, Methods section draft,
-gold-label template. Remaining budget: 19.70 USD.
+Done: harness, 189 requests, v1/v2 scoring, diagnostics, language analysis, Methods section draft,
+gold-label template, production-model baseline. Remaining budget: 19.46 USD.
 
 1. **Gold labels (no API cost, highest value):** fill `gold/gold_regimens.csv` from the PDFs, blind to model
    output (ideally two annotators), then score regimen-level precision, recall, qualifier recall and
@@ -292,15 +323,15 @@ gold-label template. Remaining budget: 19.70 USD.
 | Path (repository) | Contents |
 |---|---|
 | `experiments/modal-comparison/report/REPORT.md` | this report |
-| `experiments/modal-comparison/report/runs.csv` | one row per request (168), all metrics in this report |
+| `experiments/modal-comparison/report/runs.csv` | one row per request (189), all metrics in this report |
 | `experiments/modal-comparison/README.md` | how to run the harness |
 | `experiments/modal-comparison/gold/` | gold-label template, guide and format checker (`run.py --check-gold`) |
-| `outputs/modal-comparison/combined-repeats-1-3/` | merged report, raw runs and blinded review sheet (not in Git) |
+| `outputs/modal-comparison/combined-nine-models/` | merged report, raw runs and blinded review sheet (not in Git) |
 | `outputs/modal-comparison/<timestamp>/runs/<model>/<doc>/run-N/` | raw provider response, summary, result, drafts per request (not in Git) |
 
-`runs.csv` columns: model, served_model, document, active_substance, repeat, outcome_v1, outcome_v2,
+`runs.csv` columns: model, provider (modal or openai), served_model, document, active_substance, repeat, outcome_v1, outcome_v2,
 error_v1, findings/banded/formable (v1 and v2), meronem_checks_v1/v2, diag_valid_findings,
 diag_total_findings, elapsed_s, prompt/cached/completion/reasoning tokens, cost_usd,
-reasoning_effort, max_tokens, phrases_exact, phrases_non_exact, bands_as_printed,
+reasoning_effort, max_tokens, schema_enforced, phrases_exact, phrases_non_exact, phrases_translated, bands_as_printed,
 bands_worded_or_descending, bands_reversed, bands_point_value, summaries_pl, summaries_en.
 Empty cells mean "not applicable" (for example, no complete answer).
