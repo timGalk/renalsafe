@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Author: Tsimur Halkin
+# Written with the help of Claude Code, an AI coding assistant by Anthropic.
 """Compare Modal-hosted models on ChPL rule extraction and candidate formation.
 
 Makes one paid request per model, document and repeat; no automatic retries.

@@ -1,3 +1,6 @@
+// Author: Tsimur Halkin
+// Written with the help of Claude Code, an AI coding assistant by Anthropic.
+
 package extraction
 
 import (
