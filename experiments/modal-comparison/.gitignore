@@ -1,0 +1,4 @@
+/models.json
+__pycache__/
+# Unpacked runs; finished runs are kept in results/runs.tar.xz (run.py --pack).
+/results/*/

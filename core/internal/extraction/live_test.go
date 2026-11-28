@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"renalsafe/core/internal/domain"
 	"renalsafe/core/internal/evidence"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -97,32 +98,6 @@ func TestLiveMeronemExtraction(t *testing.T) {
 		t.Fatal("selected provider API key is missing")
 	}
 	root := filepath.Clean("../../..")
-	var manifest struct {
-		Documents []struct {
-			ID       string `json:"product_id"`
-			PDF      string `json:"pdf_path"`
-			PDFHash  string `json:"pdf_sha256"`
-			TextHash string `json:"extracted_text_sha256"`
-			Pages    int    `json:"physical_page_count"`
-		} `json:"documents"`
-	}
-	raw, err := os.ReadFile(filepath.Join(root, "data/sources/pl-2026-11-09/manifest.json"))
-	if err != nil || json.Unmarshal(raw, &manifest) != nil {
-		t.Fatal("source manifest unavailable")
-	}
-	var pdf []byte
-	var hash, textHash string
-	var pages int
-	for _, doc := range manifest.Documents {
-		if doc.ID == "rpl-4282" {
-			pdf, err = os.ReadFile(filepath.Join(root, "data/sources/pl-2026-11-09", doc.PDF))
-			hash, textHash, pages = doc.PDFHash, doc.TextHash, doc.Pages
-			break
-		}
-	}
-	if err != nil || len(pdf) == 0 || domain.BytesDigest(pdf) != hash {
-		t.Fatal("pinned Meronem PDF missing or changed")
-	}
 	timeoutSeconds := 90
 	if raw := os.Getenv("RENALSAFE_LIVE_HTTP_TIMEOUT_SECONDS"); raw != "" {
 		value, err := strconv.Atoi(raw)
@@ -133,28 +108,11 @@ func TestLiveMeronemExtraction(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Duration(timeoutSeconds+20)*time.Second)
 	defer cancel()
-	text, err := (evidence.Poppler{}).Extract(ctx, pdf)
+	input, err := pinnedSource(ctx, root, "rpl-4282", domain.Context{Product: "Meronem 1 g", Route: "intravenous", Form: "powder for solution for injection or infusion", Indication: "hospital-acquired pneumonia"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if domain.BytesDigest([]byte(text)) != textHash {
-		t.Fatal("programmatic extraction differs from pinned text")
-	}
-	sections, err := evidence.Split(text, 1, pages)
-	if err != nil {
-		t.Fatal(err)
-	}
-	passages, err := evidence.Passages(sections, evidence.PassageTargetBytes)
-	if err != nil {
-		t.Fatal(err)
-	}
-	input := SourceInput{Context: domain.Context{Product: "Meronem 1 g", Route: "intravenous", Form: "powder for solution for injection or infusion", Indication: "hospital-acquired pneumonia"}, PDFHash: hash, Passages: []SourcePassage{}}
-	for _, p := range passages {
-		switch p.Name {
-		case "4.1", "4.2", "4.3", "4.4", "5.2":
-			input.Passages = append(input.Passages, SourcePassage{ID: "rpl-4282-" + strconv.Itoa(p.Start) + "-" + strconv.Itoa(p.End), Section: p.Name, Text: p.Text})
-		}
-	}
+	hash := input.PDFHash
 	retrievalMode := os.Getenv("RENALSAFE_EXTRACTION_RETRIEVAL")
 	var embedder evidence.Embedder
 	if retrievalMode == "hybrid" {
@@ -254,7 +212,12 @@ func TestLiveMeronemExtraction(t *testing.T) {
 // ChPL. This is not an independent clinical label or prescribing approval.
 func reviewMeronemSource(out ExtractionOutput) map[string]bool {
 	checks := map[string]bool{"three_distinct_adult_rows": true, "relative_doses_not_converted": true, "baseline_dependencies_preserved": true, "method_not_assumed": true, "printed_boundaries_not_interpolated": true, "dialysis_context_preserved": false, "peritoneal_no_recommendation_preserved": false}
-	wants := []struct{ lo, hi, op, dose, interval string }{{"26", "50", "", "jedna dawka jednostkowa", "12"}, {"10", "25", "", "pół dawki jednostkowej", "12"}, {"", "10", "<", "pół dawki jednostkowej", "24"}}
+	// The source prints "co 12 godzin" and "co 24 godziny"; the exact row unit and
+	// the shared "godzin" stem are both literal source phrases.
+	wants := []struct {
+		lo, hi, op, dose, interval string
+		units                      []string
+	}{{"26", "50", "", "jedna dawka jednostkowa", "12", []string{"godzin"}}, {"10", "25", "", "pół dawki jednostkowej", "12", []string{"godzin"}}, {"", "10", "<", "pół dawki jednostkowej", "24", []string{"godziny", "godzin"}}}
 	all := strings.Builder{}
 	for _, f := range out.Findings {
 		for _, fact := range f.Facts {
@@ -278,7 +241,7 @@ func reviewMeronemSource(out ExtractionOutput) map[string]bool {
 				continue
 			}
 			matches++
-			checks["relative_doses_not_converted"] = checks["relative_doses_not_converted"] && values["dose_text"] == want.dose && values["interval_value"] == want.interval && values["interval_unit"] == "godzin" && values["dose_value"] == ""
+			checks["relative_doses_not_converted"] = checks["relative_doses_not_converted"] && values["dose_text"] == want.dose && values["interval_value"] == want.interval && slices.Contains(want.units, values["interval_unit"]) && values["dose_value"] == ""
 			checks["baseline_dependencies_preserved"] = checks["baseline_dependencies_preserved"] && strings.Contains(normalized(context.String()), "500 mg lub 1 g") && len(f.Unresolved) > 0
 			checks["method_not_assumed"] = checks["method_not_assumed"] && values["method"] == "" && strings.EqualFold(values["metric"], "klirens kreatyniny") && values["renal_unit"] == "ml/min"
 			checks["printed_boundaries_not_interpolated"] = checks["printed_boundaries_not_interpolated"] && values["lower_operator"] == "" && values["upper_operator"] == want.op
@@ -321,4 +284,56 @@ func TestRecordedMeronemSourceReview(t *testing.T) {
 	if !t.Failed() {
 		t.Log("All printed-band, dose, interval, dependency and dialysis regression checks passed. No independent clinical approval.")
 	}
+}
+
+// pinnedSource programmatically extracts one manifest document and keeps the
+// sections sent by the server: 4.1, 4.2, 4.3, 4.4 and 5.2.
+func pinnedSource(ctx context.Context, root, productID string, product domain.Context) (SourceInput, error) {
+	var manifest struct {
+		Documents []struct {
+			ID       string `json:"product_id"`
+			PDF      string `json:"pdf_path"`
+			PDFHash  string `json:"pdf_sha256"`
+			TextHash string `json:"extracted_text_sha256"`
+			Pages    int    `json:"physical_page_count"`
+		} `json:"documents"`
+	}
+	dir := filepath.Join(root, "data/sources/pl-2026-11-09")
+	raw, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+	if err != nil || json.Unmarshal(raw, &manifest) != nil {
+		return SourceInput{}, fmt.Errorf("source manifest unavailable")
+	}
+	for _, doc := range manifest.Documents {
+		if doc.ID != productID {
+			continue
+		}
+		pdf, err := os.ReadFile(filepath.Join(dir, doc.PDF))
+		if err != nil || len(pdf) == 0 || domain.BytesDigest(pdf) != doc.PDFHash {
+			return SourceInput{}, fmt.Errorf("pinned %s PDF missing or changed", productID)
+		}
+		text, err := (evidence.Poppler{}).Extract(ctx, pdf)
+		if err != nil {
+			return SourceInput{}, fmt.Errorf("%s: %w", productID, err)
+		}
+		if domain.BytesDigest([]byte(text)) != doc.TextHash {
+			return SourceInput{}, fmt.Errorf("programmatic %s extraction differs from pinned text", productID)
+		}
+		sections, err := evidence.Split(text, 1, doc.Pages)
+		if err != nil {
+			return SourceInput{}, err
+		}
+		passages, err := evidence.Passages(sections, evidence.PassageTargetBytes)
+		if err != nil {
+			return SourceInput{}, err
+		}
+		input := SourceInput{Context: product, PDFHash: doc.PDFHash, Passages: []SourcePassage{}}
+		for _, p := range passages {
+			switch p.Name {
+			case "4.1", "4.2", "4.3", "4.4", "5.2":
+				input.Passages = append(input.Passages, SourcePassage{ID: productID + "-" + strconv.Itoa(p.Start) + "-" + strconv.Itoa(p.End), Section: p.Name, Text: p.Text})
+			}
+		}
+		return input, nil
+	}
+	return SourceInput{}, fmt.Errorf("%s is not in the source manifest", productID)
 }

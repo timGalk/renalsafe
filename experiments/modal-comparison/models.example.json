@@ -1,0 +1,31 @@
+{
+  "models": [
+    {
+      "label": "glm-5.3-flash-nvfp4",
+      "endpoint": "https://<workspace>--<endpoint>.us-west.modal.direct/v1",
+      "model": "nvidia/GLM-5.3-Flash-NVFP4",
+      "settings": {
+        "reasoning_effort": "none",
+        "max_tokens": 32768
+      },
+      "price_usd_per_mtok": {
+        "input": 0.15,
+        "cached_input": 0.03,
+        "output": 0.5
+      }
+    },
+    {
+      "label": "glm-5.3",
+      "endpoint": "https://<workspace>--<endpoint>.us-west.modal.direct/v1",
+      "model": "zai-org/GLM-5.3",
+      "settings": {
+        "max_tokens": 32768
+      },
+      "price_usd_per_mtok": {
+        "input": 1.4,
+        "cached_input": 0.26,
+        "output": 4.4
+      }
+    }
+  ]
+}

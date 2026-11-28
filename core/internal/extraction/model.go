@@ -234,6 +234,10 @@ func Validate(out ExtractionOutput, input SourceInput) error {
 				if !valid {
 					return fmt.Errorf("unsupported numeric fact")
 				}
+			} else if fact.Field == "lower_operator" || fact.Field == "upper_operator" {
+				if !bandPolicy.operator(v, q) {
+					return fmt.Errorf("unsupported source phrase")
+				}
 			} else if !strings.Contains(q, v) {
 				return fmt.Errorf("unsupported source phrase")
 			}

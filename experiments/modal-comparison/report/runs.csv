@@ -1,0 +1,190 @@
+model,provider,served_model,document,active_substance,repeat,outcome_v1,outcome_v2,error_v1,findings_v1,banded_v1,formable_v1,findings_v2,banded_v2,formable_v2,meronem_checks_v1,meronem_checks_v2,diag_valid_findings,diag_total_findings,elapsed_s,prompt_tokens,cached_tokens,completion_tokens,reasoning_tokens,cost_usd,reasoning_effort,max_tokens,schema_enforced,phrases_exact,phrases_non_exact,phrases_translated,bands_as_printed,bands_worded_or_descending,bands_reversed,bands_point_value,summaries_pl,summaries_en
+deepseek-v4.1-flash-1017,modal,deepseek-ai/DeepSeek-V4.1-Flash-1017,rpl-1036,amikacin,1,invalid_output,ok,finding 1: unsupported renal band,,,,12,2,1,,,10,12,60.8,12451,2304,15591,11348,0.01814,low,32768,no,56,0,0,0,2,0,0,0,12
+deepseek-v4.1-flash-1017,modal,deepseek-ai/DeepSeek-V4.1-Flash-1017,rpl-1036,amikacin,2,invalid_output,ok,finding 1: unsupported renal band,,,,17,1,0,,,16,17,90.8,12451,12288,14482,10502,0.01458,low,32768,no,35,0,0,0,1,0,0,0,17
+deepseek-v4.1-flash-1017,modal,deepseek-ai/DeepSeek-V4.1-Flash-1017,rpl-1036,amikacin,3,invalid_output,ok,finding 1: unsupported renal band,,,,16,1,1,,,15,16,56.4,12451,12288,15434,11460,0.01554,low,32768,no,48,0,0,0,1,0,0,0,16
+deepseek-v4.1-flash-1017,modal,deepseek-ai/DeepSeek-V4.1-Flash-1017,rpl-1905,digoxin,1,ok,ok,,5,0,0,5,0,0,,,,,23.5,9741,2304,6601,5553,0.00847,low,32768,no,2,0,0,0,0,0,0,0,5
+deepseek-v4.1-flash-1017,modal,deepseek-ai/DeepSeek-V4.1-Flash-1017,rpl-1905,digoxin,2,ok,ok,,5,0,0,5,0,0,,,,,37.5,9741,2304,9667,8758,0.01154,low,32768,no,1,0,0,0,0,0,0,1,4
+deepseek-v4.1-flash-1017,modal,deepseek-ai/DeepSeek-V4.1-Flash-1017,rpl-1905,digoxin,3,ok,ok,,5,0,0,5,0,0,,,,,31.7,9741,9472,7379,6453,0.00749,low,32768,no,3,0,0,0,0,0,0,0,5
+deepseek-v4.1-flash-1017,modal,deepseek-ai/DeepSeek-V4.1-Flash-1017,rpl-2112,vancomycin,1,invalid_output,ok,finding 1: unsupported renal band,,,,12,5,4,,,8,12,53.1,15536,2304,14273,11258,0.01759,low,32768,no,27,0,0,1,4,0,0,0,12
+deepseek-v4.1-flash-1017,modal,deepseek-ai/DeepSeek-V4.1-Flash-1017,rpl-2112,vancomycin,2,invalid_output,ok,finding 1: unsupported renal band,,,,13,5,3,,,9,13,56.7,15536,15360,11901,9301,0.01202,low,32768,no,25,0,0,1,4,0,0,0,13
+deepseek-v4.1-flash-1017,modal,deepseek-ai/DeepSeek-V4.1-Flash-1017,rpl-2112,vancomycin,3,invalid_output,ok,finding 1: unsupported renal band,,,,10,5,4,,,6,10,65.2,15536,15360,15074,12125,0.01519,low,32768,no,28,0,0,1,4,0,0,0,10
+deepseek-v4.1-flash-1017,modal,deepseek-ai/DeepSeek-V4.1-Flash-1017,rpl-24542,ceftazidime,1,invalid_output,invalid_output,finding 1: unsupported renal band,,,,,,,,,7,16,59.1,11416,0,17546,12977,0.0204,low,32768,no,41,7,0,3,8,0,0,1,15
+deepseek-v4.1-flash-1017,modal,deepseek-ai/DeepSeek-V4.1-Flash-1017,rpl-24542,ceftazidime,2,invalid_output,invalid_output,finding 1: invalid numeric bounds,,,,,,,,,13,21,71.4,11416,2304,17897,13421,0.02019,low,32768,no,50,2,0,3,0,8,0,0,21
+deepseek-v4.1-flash-1017,modal,deepseek-ai/DeepSeek-V4.1-Flash-1017,rpl-24542,ceftazidime,3,invalid_output,invalid_output,finding 1: unsupported renal band,,,,,,,,,10,18,73.1,11416,11264,17551,12733,0.01765,low,32768,no,50,2,0,3,8,0,0,0,18
+deepseek-v4.1-flash-1017,modal,deepseek-ai/DeepSeek-V4.1-Flash-1017,rpl-36542,linezolid,1,ok,ok,,4,1,0,4,1,0,,,,,17.5,14525,0,5090,4247,0.00872,low,32768,no,2,0,0,1,0,0,0,4,0
+deepseek-v4.1-flash-1017,modal,deepseek-ai/DeepSeek-V4.1-Flash-1017,rpl-36542,linezolid,2,ok,ok,,4,1,0,4,1,0,,,,,25.0,14525,2304,6859,6073,0.00993,low,32768,no,2,0,0,1,0,0,0,0,4
+deepseek-v4.1-flash-1017,modal,deepseek-ai/DeepSeek-V4.1-Flash-1017,rpl-36542,linezolid,3,ok,ok,,4,1,0,4,1,0,,,,,20.0,14525,14336,5093,4441,0.00521,low,32768,no,2,0,0,1,0,0,0,0,4
+deepseek-v4.1-flash-1017,modal,deepseek-ai/DeepSeek-V4.1-Flash-1017,rpl-39270,tramadol,1,ok,ok,,1,0,0,1,0,0,,,,,22.6,10980,0,6319,6027,0.00906,low,32768,no,0,0,0,0,0,0,0,0,1
+deepseek-v4.1-flash-1017,modal,deepseek-ai/DeepSeek-V4.1-Flash-1017,rpl-39270,tramadol,2,ok,ok,,2,0,0,2,0,0,,,,,17.5,10980,2304,4201,3704,0.00638,low,32768,no,0,0,0,0,0,0,0,0,2
+deepseek-v4.1-flash-1017,modal,deepseek-ai/DeepSeek-V4.1-Flash-1017,rpl-39270,tramadol,3,ok,ok,,2,0,0,2,0,0,,,,,25.1,10980,10752,5458,5030,0.00557,low,32768,no,0,0,0,0,0,0,0,0,2
+deepseek-v4.1-flash-1017,modal,deepseek-ai/DeepSeek-V4.1-Flash-1017,rpl-4282,meropenem,1,ok,ok,,6,3,3,6,3,3,7/7,7/7,,,29.8,10087,0,7091,5816,0.00961,low,32768,no,12,0,0,3,0,0,0,0,6
+deepseek-v4.1-flash-1017,modal,deepseek-ai/DeepSeek-V4.1-Flash-1017,rpl-4282,meropenem,2,invalid_output,ok,finding 7: unsupported renal band,,,,7,4,4,,7/7,6,7,33.3,10087,2304,8003,6636,0.00996,low,32768,no,15,0,0,3,1,0,0,0,7
+deepseek-v4.1-flash-1017,modal,deepseek-ai/DeepSeek-V4.1-Flash-1017,rpl-4282,meropenem,3,ok,ok,,6,3,3,6,3,3,7/7,7/7,,,26.9,10087,2304,7089,5774,0.00905,low,32768,no,12,0,0,3,0,0,0,0,6
+glm-5.3,modal,zai-org/GLM-5.3,rpl-1036,amikacin,1,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,122.2,12567,2240,32768,32768,0.15922,,32768,no,,,,,,,,,
+glm-5.3,modal,zai-org/GLM-5.3,rpl-1036,amikacin,2,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,133.4,12567,12544,32768,32769,0.14747,,32768,no,,,,,,,,,
+glm-5.3,modal,zai-org/GLM-5.3,rpl-1036,amikacin,3,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,137.1,12567,12544,32768,32768,0.14747,,32768,no,,,,,,,,,
+glm-5.3,modal,zai-org/GLM-5.3,rpl-1905,digoxin,1,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,116.1,9825,2240,32768,32773,0.15538,,32768,no,,,,,,,,,
+glm-5.3,modal,zai-org/GLM-5.3,rpl-1905,digoxin,2,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,113.9,9825,9792,32768,32769,0.14677,,32768,no,,,,,,,,,
+glm-5.3,modal,zai-org/GLM-5.3,rpl-1905,digoxin,3,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,143.0,9825,9792,32768,32770,0.14677,,32768,no,,,,,,,,,
+glm-5.3,modal,zai-org/GLM-5.3,rpl-2112,vancomycin,1,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,122.1,15567,2240,32768,32771,0.16342,,32768,no,,,,,,,,,
+glm-5.3,modal,zai-org/GLM-5.3,rpl-2112,vancomycin,2,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,116.0,15567,15552,32768,32771,0.14824,,32768,no,,,,,,,,,
+glm-5.3,modal,zai-org/GLM-5.3,rpl-2112,vancomycin,3,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,117.2,15567,15552,32768,32769,0.14824,,32768,no,,,,,,,,,
+glm-5.3,modal,zai-org/GLM-5.3,rpl-24542,ceftazidime,1,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,114.4,11558,2240,32768,32768,0.15781,,32768,no,,,,,,,,,
+glm-5.3,modal,zai-org/GLM-5.3,rpl-24542,ceftazidime,2,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,107.5,11558,11520,32768,32769,0.14723,,32768,no,,,,,,,,,
+glm-5.3,modal,zai-org/GLM-5.3,rpl-24542,ceftazidime,3,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,120.9,11558,11520,32768,32768,0.14723,,32768,no,,,,,,,,,
+glm-5.3,modal,zai-org/GLM-5.3,rpl-36542,linezolid,1,ok,ok,,4,1,1,4,1,1,,,,,103.6,14587,2240,26393,24642,0.134,,32768,no,5,0,0,1,0,0,0,0,4
+glm-5.3,modal,zai-org/GLM-5.3,rpl-36542,linezolid,2,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,113.5,14587,14528,32768,32769,0.14804,,32768,no,,,,,,,,,
+glm-5.3,modal,zai-org/GLM-5.3,rpl-36542,linezolid,3,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,108.3,14587,14528,32768,32772,0.14804,,32768,no,,,,,,,,,
+glm-5.3,modal,zai-org/GLM-5.3,rpl-39270,tramadol,1,ok,ok,,2,0,0,2,0,0,,,,,88.5,10936,2240,24712,23820,0.12149,,32768,no,0,0,0,0,0,0,0,2,0
+glm-5.3,modal,zai-org/GLM-5.3,rpl-39270,tramadol,2,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,138.9,10936,10880,32768,32497,0.14709,,32768,no,,,,,,,,,
+glm-5.3,modal,zai-org/GLM-5.3,rpl-39270,tramadol,3,ok,ok,,2,0,0,2,0,0,,,,,92.9,10936,10880,24398,23382,0.11026,,32768,no,0,0,0,0,0,0,0,0,2
+glm-5.3,modal,zai-org/GLM-5.3,rpl-4282,meropenem,1,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,114.4,10134,0,32768,31211,0.15837,,32768,no,,,,,,,,,
+glm-5.3,modal,zai-org/GLM-5.3,rpl-4282,meropenem,2,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,127.2,10134,10112,32768,32769,0.14684,,32768,no,,,,,,,,,
+glm-5.3,modal,zai-org/GLM-5.3,rpl-4282,meropenem,3,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,131.3,10134,10112,32768,32769,0.14684,,32768,no,,,,,,,,,
+glm-5.3-flash,modal,zai-org/GLM-5.3-Flash,rpl-1036,amikacin,1,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,301.4,12567,,32768,32770,0.05481,none,32768,no,,,,,,,,,
+glm-5.3-flash,modal,zai-org/GLM-5.3-Flash,rpl-1036,amikacin,2,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,233.9,12567,2240,32768,32770,0.054,none,32768,no,,,,,,,,,
+glm-5.3-flash,modal,zai-org/GLM-5.3-Flash,rpl-1036,amikacin,3,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,250.1,12567,12544,32768,32770,0.05029,none,32768,no,,,,,,,,,
+glm-5.3-flash,modal,zai-org/GLM-5.3-Flash,rpl-1905,digoxin,1,ok,ok,,4,0,0,4,0,0,,,,,259.3,9825,,29217,27531,0.04825,none,32768,no,6,0,0,0,0,0,0,1,3
+glm-5.3-flash,modal,zai-org/GLM-5.3-Flash,rpl-1905,digoxin,2,ok,ok,,4,0,0,4,0,0,,,,,185.5,9825,9792,25552,23308,0.03922,none,32768,no,6,0,0,0,0,0,0,0,4
+glm-5.3-flash,modal,zai-org/GLM-5.3-Flash,rpl-1905,digoxin,3,ok,ok,,4,0,0,4,0,0,,,,,159.8,9825,9792,24167,22032,0.03715,none,32768,no,5,0,0,0,0,0,0,1,3
+glm-5.3-flash,modal,zai-org/GLM-5.3-Flash,rpl-2112,vancomycin,1,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,277.4,15567,,32768,32772,0.05616,none,32768,no,,,,,,,,,
+glm-5.3-flash,modal,zai-org/GLM-5.3-Flash,rpl-2112,vancomycin,2,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,252.9,15567,2240,32768,32774,0.05535,none,32768,no,,,,,,,,,
+glm-5.3-flash,modal,zai-org/GLM-5.3-Flash,rpl-2112,vancomycin,3,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,269.0,15567,15552,32768,29635,0.05056,none,32768,no,,,,,,,,,
+glm-5.3-flash,modal,zai-org/GLM-5.3-Flash,rpl-24542,ceftazidime,1,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,262.8,11558,2240,32768,32772,0.05355,none,32768,no,,,,,,,,,
+glm-5.3-flash,modal,zai-org/GLM-5.3-Flash,rpl-24542,ceftazidime,2,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,282.5,11558,,32768,32771,0.05435,none,32768,no,,,,,,,,,
+glm-5.3-flash,modal,zai-org/GLM-5.3-Flash,rpl-24542,ceftazidime,3,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,246.3,11558,,32768,32769,0.05435,none,32768,no,,,,,,,,,
+glm-5.3-flash,modal,zai-org/GLM-5.3-Flash,rpl-36542,linezolid,1,malformed_output,malformed_output,provider output is not a strict finding envelope,,,,,,,,,2,5,84.3,14587,,11985,10360,0.02454,none,32768,no,5,0,0,1,0,0,0,0,5
+glm-5.3-flash,modal,zai-org/GLM-5.3-Flash,rpl-36542,linezolid,2,ok,ok,,5,1,0,5,1,0,,,,,135.1,14587,14528,15627,13802,0.02477,none,32768,no,2,0,0,1,0,0,0,0,5
+glm-5.3-flash,modal,zai-org/GLM-5.3-Flash,rpl-36542,linezolid,3,ok,ok,,5,1,1,5,1,1,,,,,178.5,14587,14528,21604,19479,0.03374,none,32768,no,5,0,0,1,0,0,0,0,5
+glm-5.3-flash,modal,zai-org/GLM-5.3-Flash,rpl-39270,tramadol,1,ok,ok,,3,0,0,3,0,0,,,,,106.4,10936,,12861,11498,0.02421,none,32768,no,0,0,0,0,0,0,0,0,3
+glm-5.3-flash,modal,zai-org/GLM-5.3-Flash,rpl-39270,tramadol,2,ok,ok,,2,0,0,2,0,0,,,,,66.4,10936,2240,8448,7460,0.01679,none,32768,no,0,0,0,0,0,0,0,0,2
+glm-5.3-flash,modal,zai-org/GLM-5.3-Flash,rpl-39270,tramadol,3,ok,ok,,2,0,0,2,0,0,,,,,119.9,10936,10880,16336,14971,0.02551,none,32768,no,0,0,0,0,0,0,0,2,0
+glm-5.3-flash,modal,zai-org/GLM-5.3-Flash,rpl-4282,meropenem,1,ok,ok,,7,3,3,7,3,3,7/7,7/7,,,90.6,10134,,13312,10488,0.02453,none,32768,no,12,0,0,3,0,0,0,0,7
+glm-5.3-flash,modal,zai-org/GLM-5.3-Flash,rpl-4282,meropenem,2,invalid_output,ok,finding 7: unsupported renal band,,,,7,4,4,,7/7,6,7,164.3,10134,,21665,18447,0.03706,none,32768,no,16,0,0,3,1,0,0,0,7
+glm-5.3-flash,modal,zai-org/GLM-5.3-Flash,rpl-4282,meropenem,3,invalid_output,ok,finding 7: unsupported renal band,,,,7,4,3,,7/7,6,7,132.1,10134,10112,17287,14611,0.02685,none,32768,no,14,0,0,3,1,0,0,0,7
+glm-5.3-flash-nvfp4,modal,nvidia/GLM-5.3-Flash-NVFP4,rpl-1036,amikacin,1,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,212.0,12567,,32768,32281,0.01827,none,32768,no,,,,,,,,,
+glm-5.3-flash-nvfp4,modal,nvidia/GLM-5.3-Flash-NVFP4,rpl-1036,amikacin,2,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,256.9,12567,,32768,32773,0.01827,none,32768,no,,,,,,,,,
+glm-5.3-flash-nvfp4,modal,nvidia/GLM-5.3-Flash-NVFP4,rpl-1036,amikacin,3,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,235.5,12567,12544,32768,32768,0.01676,none,32768,no,,,,,,,,,
+glm-5.3-flash-nvfp4,modal,nvidia/GLM-5.3-Flash-NVFP4,rpl-1905,digoxin,1,invalid_output,invalid_output,missing or ambiguous source evidence,,,,,,,,,3,4,177.5,9825,2240,23794,21917,0.0131,none,32768,no,5,0,0,0,0,0,0,1,3
+glm-5.3-flash-nvfp4,modal,nvidia/GLM-5.3-Flash-NVFP4,rpl-1905,digoxin,2,ok,ok,,4,0,0,4,0,0,,,,,185.3,9825,,23305,21628,0.01313,none,32768,no,6,0,0,0,0,0,0,0,4
+glm-5.3-flash-nvfp4,modal,nvidia/GLM-5.3-Flash-NVFP4,rpl-1905,digoxin,3,ok,ok,,4,0,0,4,0,0,,,,,117.8,9825,9792,17369,15334,0.00898,none,32768,no,3,0,0,0,0,0,0,0,4
+glm-5.3-flash-nvfp4,modal,nvidia/GLM-5.3-Flash-NVFP4,rpl-2112,vancomycin,1,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,238.5,15567,,32768,32768,0.01872,none,32768,no,,,,,,,,,
+glm-5.3-flash-nvfp4,modal,nvidia/GLM-5.3-Flash-NVFP4,rpl-2112,vancomycin,2,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,250.8,15567,,32768,32768,0.01872,none,32768,no,,,,,,,,,
+glm-5.3-flash-nvfp4,modal,nvidia/GLM-5.3-Flash-NVFP4,rpl-2112,vancomycin,3,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,285.0,15567,15552,32768,32768,0.01685,none,32768,no,,,,,,,,,
+glm-5.3-flash-nvfp4,modal,nvidia/GLM-5.3-Flash-NVFP4,rpl-24542,ceftazidime,1,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,235.6,11558,,32768,32770,0.01812,none,32768,no,,,,,,,,,
+glm-5.3-flash-nvfp4,modal,nvidia/GLM-5.3-Flash-NVFP4,rpl-24542,ceftazidime,2,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,253.9,11558,,32768,32769,0.01812,none,32768,no,,,,,,,,,
+glm-5.3-flash-nvfp4,modal,nvidia/GLM-5.3-Flash-NVFP4,rpl-24542,ceftazidime,3,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,280.2,11558,11520,32768,32773,0.01674,none,32768,no,,,,,,,,,
+glm-5.3-flash-nvfp4,modal,nvidia/GLM-5.3-Flash-NVFP4,rpl-36542,linezolid,1,ok,ok,,4,1,1,4,1,1,,,,,102.0,14587,2240,14154,12309,0.009,none,32768,no,4,0,0,1,0,0,0,0,4
+glm-5.3-flash-nvfp4,modal,nvidia/GLM-5.3-Flash-NVFP4,rpl-36542,linezolid,2,ok,ok,,5,1,0,5,1,0,,,,,121.4,14587,2240,17109,14770,0.01047,none,32768,no,2,0,0,1,0,0,0,0,5
+glm-5.3-flash-nvfp4,modal,nvidia/GLM-5.3-Flash-NVFP4,rpl-36542,linezolid,3,ok,ok,,4,1,1,4,1,1,,,,,137.5,14587,14528,17770,15654,0.00933,none,32768,no,5,0,0,1,0,0,0,0,4
+glm-5.3-flash-nvfp4,modal,nvidia/GLM-5.3-Flash-NVFP4,rpl-39270,tramadol,1,ok,ok,,1,0,0,1,0,0,,,,,72.0,10936,2240,12735,11775,0.00774,none,32768,no,0,0,0,0,0,0,0,0,1
+glm-5.3-flash-nvfp4,modal,nvidia/GLM-5.3-Flash-NVFP4,rpl-39270,tramadol,2,ok,ok,,2,0,0,2,0,0,,,,,62.9,10936,,8324,6966,0.0058,none,32768,no,0,0,0,0,0,0,0,2,0
+glm-5.3-flash-nvfp4,modal,nvidia/GLM-5.3-Flash-NVFP4,rpl-39270,tramadol,3,ok,ok,,2,0,0,2,0,0,,,,,97.8,10936,10880,12719,11682,0.00669,none,32768,no,0,0,0,0,0,0,0,2,0
+glm-5.3-flash-nvfp4,modal,nvidia/GLM-5.3-Flash-NVFP4,rpl-4282,meropenem,1,invalid_output,ok,finding 7: unsupported renal band,,,,7,4,3,,7/7,6,7,156.0,10134,,22150,19896,0.0126,none,32768,no,14,0,0,3,1,0,0,0,7
+glm-5.3-flash-nvfp4,modal,nvidia/GLM-5.3-Flash-NVFP4,rpl-4282,meropenem,2,invalid_output,ok,finding 7: unsupported renal band,,,,7,4,3,,7/7,6,7,111.0,10134,,14740,11760,0.00889,none,32768,no,14,0,0,3,1,0,0,0,7
+glm-5.3-flash-nvfp4,modal,nvidia/GLM-5.3-Flash-NVFP4,rpl-4282,meropenem,3,invalid_output,ok,finding 7: unsupported renal band,,,,7,4,3,,7/7,6,7,98.4,10134,10112,13239,10162,0.00693,none,32768,no,14,0,0,3,1,0,0,0,7
+gpt-5.4-mini,openai,gpt-5.4-mini-2026-03-17,rpl-1036,amikacin,1,invalid_output,ok,finding 2: unsupported renal band,,,,2,2,1,,,1,2,8.1,11646,0,1724,961,0.01649,low,10000,yes,5,0,0,1,1,0,0,0,2
+gpt-5.4-mini,openai,gpt-5.4-mini-2026-03-17,rpl-1036,amikacin,2,invalid_output,ok,finding 1: unsupported renal band,,,,2,1,0,,,1,2,6.9,11646,11520,1564,939,0.008,low,10000,yes,7,0,0,0,1,0,0,1,1
+gpt-5.4-mini,openai,gpt-5.4-mini-2026-03-17,rpl-1036,amikacin,3,invalid_output,invalid_output,finding 1: unsupported renal band,,,,,,,,,0,2,5.0,11646,11520,1203,361,0.00637,low,10000,yes,10,0,0,0,1,0,0,0,2
+gpt-5.4-mini,openai,gpt-5.4-mini-2026-03-17,rpl-1905,digoxin,1,ok,ok,,2,0,0,2,0,0,,,,,3.4,8934,0,707,294,0.00988,low,10000,yes,0,0,0,0,0,0,0,2,0
+gpt-5.4-mini,openai,gpt-5.4-mini-2026-03-17,rpl-1905,digoxin,2,ok,ok,,2,0,0,2,0,0,,,,,4.3,8934,8832,907,516,0.00482,low,10000,yes,0,0,0,0,0,0,0,0,2
+gpt-5.4-mini,openai,gpt-5.4-mini-2026-03-17,rpl-1905,digoxin,3,ok,ok,,2,0,0,2,0,0,,,,,3.6,8934,8832,722,343,0.00399,low,10000,yes,0,0,0,0,0,0,0,0,2
+gpt-5.4-mini,openai,gpt-5.4-mini-2026-03-17,rpl-2112,vancomycin,1,invalid_output,invalid_output,finding 1: unsupported renal band,,,,,,,,,2,8,9.6,14592,0,2456,543,0.022,low,10000,yes,25,0,0,1,2,2,2,8,0
+gpt-5.4-mini,openai,gpt-5.4-mini-2026-03-17,rpl-2112,vancomycin,2,invalid_output,invalid_output,finding 1: unsupported renal band,,,,,,,,,0,7,10.8,14592,14464,3148,903,0.01535,low,10000,yes,21,0,0,0,1,2,0,7,0
+gpt-5.4-mini,openai,gpt-5.4-mini-2026-03-17,rpl-2112,vancomycin,3,invalid_output,invalid_output,finding 1: unsupported renal band,,,,,,,,,3,6,7.4,14592,14464,2009,493,0.01022,low,10000,yes,21,0,0,1,0,0,0,6,0
+gpt-5.4-mini,openai,gpt-5.4-mini-2026-03-17,rpl-24542,ceftazidime,1,invalid_output,invalid_output,finding 11: unsupported renal band,,,,,,,,,4,20,17.9,10545,0,6277,1122,0.03616,low,10000,yes,70,17,0,2,0,5,10,0,20
+gpt-5.4-mini,openai,gpt-5.4-mini-2026-03-17,rpl-24542,ceftazidime,2,invalid_output,invalid_output,finding 10: unsupported renal band,,,,,,,,,3,11,10.2,10545,10368,3074,385,0.01474,low,10000,yes,27,6,6,2,0,5,2,0,11
+gpt-5.4-mini,openai,gpt-5.4-mini-2026-03-17,rpl-24542,ceftazidime,3,invalid_output,invalid_output,finding 11: unsupported renal band,,,,,,,,,7,16,14.0,10545,10368,4519,336,0.02125,low,10000,yes,47,15,0,2,0,8,0,0,16
+gpt-5.4-mini,openai,gpt-5.4-mini-2026-03-17,rpl-36542,linezolid,1,ok,ok,,3,1,0,3,1,0,,,,,4.0,13533,0,866,433,0.01405,low,10000,yes,1,0,0,1,0,0,0,0,3
+gpt-5.4-mini,openai,gpt-5.4-mini-2026-03-17,rpl-36542,linezolid,2,ok,ok,,3,1,1,3,1,1,,,,,6.3,13533,13312,1505,804,0.00794,low,10000,yes,5,0,0,1,0,0,0,3,0
+gpt-5.4-mini,openai,gpt-5.4-mini-2026-03-17,rpl-36542,linezolid,3,ok,ok,,2,1,0,2,1,0,,,,,4.2,13533,13312,871,483,0.00508,low,10000,yes,2,0,0,1,0,0,0,2,0
+gpt-5.4-mini,openai,gpt-5.4-mini-2026-03-17,rpl-39270,tramadol,1,ok,ok,,2,0,0,2,0,0,,,,,3.2,10117,0,552,335,0.01007,low,10000,yes,0,0,0,0,0,0,0,0,2
+gpt-5.4-mini,openai,gpt-5.4-mini-2026-03-17,rpl-39270,tramadol,2,ok,ok,,1,0,0,1,0,0,,,,,3.2,10117,9984,535,373,0.00326,low,10000,yes,0,0,0,0,0,0,0,0,1
+gpt-5.4-mini,openai,gpt-5.4-mini-2026-03-17,rpl-39270,tramadol,3,ok,ok,,1,0,0,1,0,0,,,,,4.1,10117,9984,712,471,0.00405,low,10000,yes,0,0,0,0,0,0,0,0,1
+gpt-5.4-mini,openai,gpt-5.4-mini-2026-03-17,rpl-4282,meropenem,1,ok,ok,,5,3,3,5,3,3,7/7,7/7,,,5.7,9269,0,1103,279,0.01192,low,10000,yes,9,3,0,3,0,0,0,0,5
+gpt-5.4-mini,openai,gpt-5.4-mini-2026-03-17,rpl-4282,meropenem,2,ok,ok,,4,3,3,4,3,3,7/7,7/7,,,7.2,9269,9088,1273,288,0.00655,low,10000,yes,9,3,0,3,0,0,0,0,4
+gpt-5.4-mini,openai,gpt-5.4-mini-2026-03-17,rpl-4282,meropenem,3,ok,ok,,4,3,3,4,3,3,7/7,7/7,,,4.8,9269,9088,1309,345,0.00671,low,10000,yes,12,0,0,3,0,0,0,0,4
+inkling-2-small,modal,thinkingmachines/inkling-2-small,rpl-1036,amikacin,1,malformed_output,malformed_output,provider output is not a strict finding envelope,,,,,,,,,0,16,22.9,14929,3456,7984,1607,0.01153,low,32768,no,59,2,0,0,1,0,0,16,0
+inkling-2-small,modal,thinkingmachines/inkling-2-small,rpl-1036,amikacin,2,malformed_output,malformed_output,provider output is not a strict finding envelope,,,,,,,,,0,18,26.1,14929,0,7061,1309,0.01154,low,32768,no,61,1,0,0,1,0,0,0,18
+inkling-2-small,modal,thinkingmachines/inkling-2-small,rpl-1036,amikacin,3,invalid_output,ok,finding 1: unsupported renal band,,,,15,1,0,,,14,15,46.6,14929,14848,8819,1574,0.00929,low,32768,no,60,0,0,0,1,0,0,15,0
+inkling-2-small,modal,thinkingmachines/inkling-2-small,rpl-1905,digoxin,1,ok,ok,,4,0,0,4,0,0,,,,,11.9,12271,3456,3467,1835,0.00622,low,32768,no,1,0,0,0,0,0,0,0,4
+inkling-2-small,modal,thinkingmachines/inkling-2-small,rpl-1905,digoxin,2,malformed_output,malformed_output,provider output is not a strict finding envelope,,,,,,,,,0,5,15.9,12271,0,2415,1146,0.0061,low,32768,no,2,0,0,0,0,0,0,0,5
+inkling-2-small,modal,thinkingmachines/inkling-2-small,rpl-1905,digoxin,3,ok,ok,,5,0,0,5,0,0,,,,,17.5,12271,12160,3025,1385,0.00342,low,32768,no,5,0,0,0,0,0,0,0,5
+inkling-2-small,modal,thinkingmachines/inkling-2-small,rpl-2112,vancomycin,1,malformed_output,malformed_output,provider output is not a strict finding envelope,,,,,,,,,6,11,14.7,18538,3456,5384,966,0.01001,low,32768,no,32,0,0,1,4,0,0,11,0
+inkling-2-small,modal,thinkingmachines/inkling-2-small,rpl-2112,vancomycin,2,invalid_output,invalid_output,finding 1: unsupported renal band,,,,,,,,,6,11,30.4,18538,0,5469,1265,0.01103,low,32768,no,25,3,0,1,4,0,0,11,0
+inkling-2-small,modal,thinkingmachines/inkling-2-small,rpl-2112,vancomycin,3,malformed_output,malformed_output,provider output is not a strict finding envelope,,,,,,,,,0,14,29.2,18538,18432,5779,1604,0.00636,low,32768,no,27,3,0,1,4,0,0,14,0
+inkling-2-small,modal,thinkingmachines/inkling-2-small,rpl-24542,ceftazidime,1,invalid_output,invalid_output,finding 1: invalid numeric bounds,,,,,,,,,8,18,24.4,14426,0,9914,2723,0.01424,low,32768,no,60,7,0,3,0,8,0,1,17
+inkling-2-small,modal,thinkingmachines/inkling-2-small,rpl-24542,ceftazidime,2,malformed_output,malformed_output,provider output is not a strict finding envelope,,,,,,,,,0,19,31.7,14426,0,8097,1590,0.01242,low,32768,no,56,11,0,3,8,0,0,1,18
+inkling-2-small,modal,thinkingmachines/inkling-2-small,rpl-24542,ceftazidime,3,malformed_output,malformed_output,provider output is not a strict finding envelope,,,,,,,,,0,18,46.4,14426,14336,8490,1342,0.00895,low,32768,no,43,22,0,3,8,0,0,18,0
+inkling-2-small,modal,thinkingmachines/inkling-2-small,rpl-36542,linezolid,1,malformed_output,malformed_output,provider output is not a strict finding envelope,,,,,,,,,0,5,8.3,16903,3456,1819,497,0.00596,low,32768,no,0,0,0,2,0,0,0,2,3
+inkling-2-small,modal,thinkingmachines/inkling-2-small,rpl-36542,linezolid,2,malformed_output,malformed_output,provider output is not a strict finding envelope,,,,,,,,,0,5,13.8,16903,0,2112,490,0.00718,low,32768,no,6,1,0,1,0,0,0,5,0
+inkling-2-small,modal,thinkingmachines/inkling-2-small,rpl-36542,linezolid,3,malformed_output,malformed_output,provider output is not a strict finding envelope,,,,,,,,,0,6,11.8,16903,16896,2193,602,0.0027,low,32768,no,8,0,0,1,0,0,0,0,6
+inkling-2-small,modal,thinkingmachines/inkling-2-small,rpl-39270,tramadol,1,malformed_output,malformed_output,provider output is not a strict finding envelope,,,,,,,,,0,2,4.1,13444,3456,900,317,0.004,low,32768,no,0,0,0,0,0,0,0,0,2
+inkling-2-small,modal,thinkingmachines/inkling-2-small,rpl-39270,tramadol,2,malformed_output,malformed_output,provider output is not a strict finding envelope,,,,,,,,,0,2,5.2,13444,0,678,67,0.00471,low,32768,no,0,0,0,0,0,0,0,1,1
+inkling-2-small,modal,thinkingmachines/inkling-2-small,rpl-39270,tramadol,3,malformed_output,malformed_output,provider output is not a strict finding envelope,,,,,,,,,0,4,7.2,13444,13440,1238,285,0.00164,low,32768,no,0,2,0,0,0,0,0,0,4
+inkling-2-small,modal,thinkingmachines/inkling-2-small,rpl-4282,meropenem,1,invalid_output,invalid_output,unsupported source phrase,,,,,,,,,6,7,8.2,12482,0,2578,365,0.00632,low,32768,no,13,1,0,3,0,0,0,0,7
+inkling-2-small,modal,thinkingmachines/inkling-2-small,rpl-4282,meropenem,2,ok,ok,,6,3,3,6,3,3,7/7,7/7,,,7.3,12482,0,2230,404,0.00597,low,32768,no,12,0,0,3,0,0,0,0,6
+inkling-2-small,modal,thinkingmachines/inkling-2-small,rpl-4282,meropenem,3,ok,ok,,6,3,3,6,3,3,7/7,7/7,,,7.2,12482,12416,2533,462,0.00293,low,32768,no,12,0,0,3,0,0,0,0,6
+kimi-k3.1-pro,modal,moonshotai/Kimi-K3.1-Pro,rpl-1036,amikacin,1,invalid_output,ok,finding 1: unsupported renal band,,,,22,1,1,,,21,22,123.2,14752,2304,28809,18189,0.31345,,32768,no,72,0,0,0,1,0,0,10,12
+kimi-k3.1-pro,modal,moonshotai/Kimi-K3.1-Pro,rpl-1036,amikacin,2,invalid_output,ok,finding 1: unsupported renal band,,,,21,1,1,,,20,21,135.7,14752,14720,27443,18680,0.27744,,32768,no,69,0,0,0,1,0,0,0,21
+kimi-k3.1-pro,modal,moonshotai/Kimi-K3.1-Pro,rpl-1036,amikacin,3,invalid_output,ok,finding 1: unsupported renal band,,,,19,1,1,,,18,19,129.6,14752,14720,23570,16904,0.23871,,32768,no,65,0,0,0,1,0,0,0,19
+kimi-k3.1-pro,modal,moonshotai/Kimi-K3.1-Pro,rpl-1905,digoxin,1,ok,ok,,4,0,0,4,0,0,,,,,74.7,11197,2304,13261,11703,0.15086,,32768,no,6,0,0,0,0,0,0,0,4
+kimi-k3.1-pro,modal,moonshotai/Kimi-K3.1-Pro,rpl-1905,digoxin,2,ok,ok,,6,0,0,6,0,0,,,,,79.8,11197,2304,15275,13361,0.171,,32768,no,9,0,0,0,0,0,0,0,6
+kimi-k3.1-pro,modal,moonshotai/Kimi-K3.1-Pro,rpl-1905,digoxin,3,invalid_output,invalid_output,missing or ambiguous source evidence,,,,,,,,,3,6,77.2,11197,11136,13588,11489,0.13823,,32768,no,8,0,0,0,0,0,0,0,6
+kimi-k3.1-pro,modal,moonshotai/Kimi-K3.1-Pro,rpl-2112,vancomycin,1,invalid_output,ok,finding 4: unsupported renal band,,,,17,5,4,,,13,17,109.9,18218,2304,24421,18695,0.2765,,32768,no,33,0,0,1,4,0,0,0,17
+kimi-k3.1-pro,modal,moonshotai/Kimi-K3.1-Pro,rpl-2112,vancomycin,2,invalid_output,invalid_output,finding 4: unsupported renal band,,,,,,,,,14,18,155.4,18218,18176,32196,25828,0.32568,,32768,no,36,0,0,1,2,2,0,0,18
+kimi-k3.1-pro,modal,moonshotai/Kimi-K3.1-Pro,rpl-2112,vancomycin,3,invalid_output,invalid_output,finding 2: unsupported renal band,,,,,,,,,11,15,119.2,18218,18176,23267,18109,0.23639,,32768,no,30,0,0,1,2,2,0,0,15
+kimi-k3.1-pro,modal,moonshotai/Kimi-K3.1-Pro,rpl-24542,ceftazidime,1,invalid_output,ok,finding 3: unsupported renal band,,,,28,11,11,,,20,28,123.9,12972,64,25634,15989,0.28217,,32768,no,106,0,0,3,8,0,0,0,28
+kimi-k3.1-pro,modal,moonshotai/Kimi-K3.1-Pro,rpl-24542,ceftazidime,2,invalid_output,invalid_output,finding 1: unsupported renal band,,,,,,,,,13,26,135.1,12972,2304,26548,17758,0.28728,,32768,no,101,7,0,3,8,0,0,0,26
+kimi-k3.1-pro,modal,moonshotai/Kimi-K3.1-Pro,rpl-24542,ceftazidime,3,truncated,truncated,provider incomplete or invalid response,,,,,,,,,,,170.0,12972,12928,32768,23723,0.33035,,32768,no,,,,,,,,,
+kimi-k3.1-pro,modal,moonshotai/Kimi-K3.1-Pro,rpl-36542,linezolid,1,ok,ok,,4,1,1,4,1,1,,,,,57.1,17069,2304,9632,8240,0.12631,,32768,no,5,0,0,1,0,0,0,0,4
+kimi-k3.1-pro,modal,moonshotai/Kimi-K3.1-Pro,rpl-36542,linezolid,2,ok,ok,,4,1,1,4,1,1,,,,,47.6,17069,17024,9149,7282,0.09498,,32768,no,5,0,0,1,0,0,0,0,4
+kimi-k3.1-pro,modal,moonshotai/Kimi-K3.1-Pro,rpl-36542,linezolid,3,ok,ok,,4,1,1,4,1,1,,,,,49.0,17069,17024,9659,8048,0.10008,,32768,no,5,0,0,1,0,0,0,0,4
+kimi-k3.1-pro,modal,moonshotai/Kimi-K3.1-Pro,rpl-39270,tramadol,1,ok,ok,,2,0,0,2,0,0,,,,,67.4,12691,64,10911,10086,0.13438,,32768,no,2,0,0,0,0,0,0,0,2
+kimi-k3.1-pro,modal,moonshotai/Kimi-K3.1-Pro,rpl-39270,tramadol,2,ok,ok,,2,0,0,2,0,0,,,,,60.2,12691,12672,10507,9370,0.10764,,32768,no,2,0,0,0,0,0,0,0,2
+kimi-k3.1-pro,modal,moonshotai/Kimi-K3.1-Pro,rpl-39270,tramadol,3,ok,ok,,2,0,0,2,0,0,,,,,70.0,12691,12672,12057,10527,0.12314,,32768,no,2,0,0,0,0,0,0,0,2
+kimi-k3.1-pro,modal,moonshotai/Kimi-K3.1-Pro,rpl-4282,meropenem,1,invalid_output,ok,finding 6: unsupported renal band,,,,7,4,4,,7/7,6,7,78.8,11490,64,14857,12462,0.17143,,32768,no,16,0,0,3,1,0,0,0,7
+kimi-k3.1-pro,modal,moonshotai/Kimi-K3.1-Pro,rpl-4282,meropenem,2,invalid_output,ok,finding 6: unsupported renal band,,,,7,4,4,,7/7,6,7,76.9,11490,11456,12455,10277,0.12691,,32768,no,16,0,0,3,1,0,0,0,7
+kimi-k3.1-pro,modal,moonshotai/Kimi-K3.1-Pro,rpl-4282,meropenem,3,ok,ok,,7,3,3,7,3,3,7/7,7/7,,,77.1,11490,11456,13980,11678,0.14216,,32768,no,16,0,0,3,0,0,0,0,7
+muse-spark-open,modal,meta-models/Muse-Spark-Open-816B-A42B,rpl-1036,amikacin,1,invalid_output,ok,finding 1: unsupported renal band,,,,2,1,0,,,1,2,6.2,11091,2304,1553,894,0.01793,low,32768,no,4,0,0,0,1,0,0,0,2
+muse-spark-open,modal,meta-models/Muse-Spark-Open-816B-A42B,rpl-1036,amikacin,2,invalid_output,invalid_output,finding 1: unsupported renal band,,,,,,,,,0,11,9.7,11091,11008,4061,1031,0.01901,low,32768,no,53,1,0,0,1,0,10,0,11
+muse-spark-open,modal,meta-models/Muse-Spark-Open-816B-A42B,rpl-1036,amikacin,3,invalid_output,invalid_output,finding 1: unsupported renal band,,,,,,,,,0,2,5.5,11091,11008,1460,685,0.00796,low,32768,no,7,1,0,0,2,0,0,0,2
+muse-spark-open,modal,meta-models/Muse-Spark-Open-816B-A42B,rpl-1905,digoxin,1,ok,ok,,3,0,0,3,0,0,,,,,5.0,8847,2304,1255,671,0.01386,low,32768,no,3,0,0,0,0,0,0,0,3
+muse-spark-open,modal,meta-models/Muse-Spark-Open-816B-A42B,rpl-1905,digoxin,2,ok,ok,,4,0,0,4,0,0,,,,,6.2,8847,8832,1848,983,0.0092,low,32768,no,6,0,0,0,0,0,0,0,4
+muse-spark-open,modal,meta-models/Muse-Spark-Open-816B-A42B,rpl-1905,digoxin,3,invalid_output,invalid_output,unsupported source phrase,,,,,,,,,1,3,5.5,8847,8832,1631,956,0.00828,low,32768,no,1,2,0,0,0,0,0,0,3
+muse-spark-open,modal,meta-models/Muse-Spark-Open-816B-A42B,rpl-2112,vancomycin,1,invalid_output,ok,finding 1: unsupported renal band,,,,7,5,3,,,3,7,7.1,13768,2304,2360,810,0.02471,low,32768,no,21,0,0,1,4,0,0,0,7
+muse-spark-open,modal,meta-models/Muse-Spark-Open-816B-A42B,rpl-2112,vancomycin,2,invalid_output,ok,finding 1: unsupported renal band,,,,7,5,3,,,3,7,6.0,13768,13696,2259,464,0.01175,low,32768,no,23,0,0,1,4,0,0,0,7
+muse-spark-open,modal,meta-models/Muse-Spark-Open-816B-A42B,rpl-2112,vancomycin,3,invalid_output,ok,finding 1: unsupported renal band,,,,5,5,3,,,1,5,6.0,13768,13696,1902,539,0.01023,low,32768,no,19,0,0,1,4,0,0,0,5
+muse-spark-open,modal,meta-models/Muse-Spark-Open-816B-A42B,rpl-24542,ceftazidime,1,invalid_output,invalid_output,finding 1: unsupported renal band,,,,,,,,,2,11,7.2,10348,2304,3023,475,0.02325,low,32768,no,43,8,0,2,8,0,0,1,10
+muse-spark-open,modal,meta-models/Muse-Spark-Open-816B-A42B,rpl-24542,ceftazidime,2,invalid_output,invalid_output,finding 1: unsupported renal band,,,,,,,,,3,11,8.3,10348,10240,3309,771,0.01573,low,32768,no,48,2,0,2,8,0,0,1,10
+muse-spark-open,modal,meta-models/Muse-Spark-Open-816B-A42B,rpl-24542,ceftazidime,3,malformed_output,malformed_output,provider output is not a strict finding envelope,,,,,,,,,0,0,8.0,10348,10240,3606,642,0.017,low,32768,no,,,,,,,,,
+muse-spark-open,modal,meta-models/Muse-Spark-Open-816B-A42B,rpl-36542,linezolid,1,ok,ok,,3,1,1,3,1,1,,,,,5.0,12866,2304,1250,538,0.01886,low,32768,no,6,0,0,1,0,0,0,0,3
+muse-spark-open,modal,meta-models/Muse-Spark-Open-816B-A42B,rpl-36542,linezolid,2,ok,ok,,3,1,1,3,1,1,,,,,6.4,12866,12800,1829,944,0.00978,low,32768,no,5,0,0,1,0,0,0,0,3
+muse-spark-open,modal,meta-models/Muse-Spark-Open-816B-A42B,rpl-36542,linezolid,3,ok,ok,,4,1,1,4,1,1,,,,,4.6,12866,12800,1208,522,0.00714,low,32768,no,4,0,0,1,0,0,0,0,4
+muse-spark-open,modal,meta-models/Muse-Spark-Open-816B-A42B,rpl-39270,tramadol,1,ok,ok,,1,0,0,1,0,0,,,,,5.5,9842,2304,1308,861,0.01533,low,32768,no,0,0,0,0,0,0,0,0,1
+muse-spark-open,modal,meta-models/Muse-Spark-Open-816B-A42B,rpl-39270,tramadol,2,ok,ok,,1,0,0,1,0,0,,,,,3.4,9842,9728,747,427,0.00478,low,32768,no,1,0,0,0,0,0,0,0,1
+muse-spark-open,modal,meta-models/Muse-Spark-Open-816B-A42B,rpl-39270,tramadol,3,ok,ok,,2,0,0,2,0,0,,,,,3.9,9842,9728,924,456,0.00553,low,32768,no,0,0,0,0,0,0,0,0,2
+muse-spark-open,modal,meta-models/Muse-Spark-Open-816B-A42B,rpl-4282,meropenem,1,ok,ok,,6,3,3,6,3,3,7/7,7/7,,,5.9,9188,0,1741,526,0.01888,low,32768,no,12,0,0,3,0,0,0,0,6
+muse-spark-open,modal,meta-models/Muse-Spark-Open-816B-A42B,rpl-4282,meropenem,2,ok,ok,,5,3,3,5,3,3,7/7,7/7,,,6.8,9188,9088,1803,714,0.00915,low,32768,no,12,0,0,3,0,0,0,0,5
+muse-spark-open,modal,meta-models/Muse-Spark-Open-816B-A42B,rpl-4282,meropenem,3,ok,ok,,3,3,3,3,3,3,7/7,7/7,,,4.3,9188,9088,1324,354,0.00712,low,32768,no,12,0,0,3,0,0,0,0,3
+qwen3.8-max,modal,Qwen/Qwen3.8-2.4T-A95B,rpl-1036,amikacin,1,invalid_output,ok,finding 1: unsupported renal band,,,,3,1,0,,,2,3,40.0,12061,2304,9555,8189,0.07742,low,32768,no,9,0,0,0,1,0,0,0,3
+qwen3.8-max,modal,Qwen/Qwen3.8-2.4T-A95B,rpl-1036,amikacin,2,invalid_output,ok,finding 1: unsupported renal band,,,,13,1,0,,,12,13,51.3,12061,12032,17382,13091,0.10736,low,32768,no,49,0,0,0,1,0,0,0,13
+qwen3.8-max,modal,Qwen/Qwen3.8-2.4T-A95B,rpl-1036,amikacin,3,invalid_output,invalid_output,finding 1: unsupported renal band,,,,,,,,,1,3,34.4,12061,12032,10974,9670,0.06891,low,32768,no,8,1,0,0,1,0,0,0,3
+qwen3.8-max,modal,Qwen/Qwen3.8-2.4T-A95B,rpl-1905,digoxin,1,ok,ok,,3,0,0,3,0,0,,,,,25.1,9568,0,5784,5025,0.05384,low,32768,no,3,0,0,0,0,0,0,0,3
+qwen3.8-max,modal,Qwen/Qwen3.8-2.4T-A95B,rpl-1905,digoxin,2,ok,ok,,4,0,0,4,0,0,,,,,20.0,9568,9536,6144,5148,0.03931,low,32768,no,6,0,0,0,0,0,0,0,4
+qwen3.8-max,modal,Qwen/Qwen3.8-2.4T-A95B,rpl-1905,digoxin,3,ok,ok,,3,0,0,3,0,0,,,,,15.6,9568,9536,4665,3833,0.03044,low,32768,no,4,0,0,0,0,0,0,0,3
+qwen3.8-max,modal,Qwen/Qwen3.8-2.4T-A95B,rpl-2112,vancomycin,1,invalid_output,ok,finding 1: unsupported renal band,,,,13,5,3,,,9,13,48.8,14946,2304,13091,10035,0.10441,low,32768,no,23,0,0,1,4,0,0,0,13
+qwen3.8-max,modal,Qwen/Qwen3.8-2.4T-A95B,rpl-2112,vancomycin,2,malformed_output,malformed_output,provider output is not a strict finding envelope,,,,,,,,,0,0,38.4,14946,14912,11869,9590,0.07501,low,32768,no,,,,,,,,,
+qwen3.8-max,modal,Qwen/Qwen3.8-2.4T-A95B,rpl-2112,vancomycin,3,invalid_output,ok,finding 1: unsupported renal band,,,,10,5,3,,,6,10,39.4,14946,14912,12714,10100,0.08008,low,32768,no,23,0,0,1,4,0,0,0,10
+qwen3.8-max,modal,Qwen/Qwen3.8-2.4T-A95B,rpl-24542,ceftazidime,1,invalid_output,invalid_output,finding 1: unsupported renal band,,,,,,,,,6,25,65.0,11303,0,18233,11541,0.132,low,32768,no,93,2,0,3,8,0,10,1,24
+qwen3.8-max,modal,Qwen/Qwen3.8-2.4T-A95B,rpl-24542,ceftazidime,2,invalid_output,invalid_output,finding 1: unsupported renal band,,,,,,,,,18,26,42.9,11303,2304,15742,8680,0.11303,low,32768,no,93,2,0,3,8,0,0,1,25
+qwen3.8-max,modal,Qwen/Qwen3.8-2.4T-A95B,rpl-24542,ceftazidime,3,invalid_output,invalid_output,finding 1: unsupported renal band,,,,,,,,,16,25,51.4,11303,11264,17329,11097,0.10687,low,32768,no,100,2,0,3,8,0,0,0,25
+qwen3.8-max,modal,Qwen/Qwen3.8-2.4T-A95B,rpl-36542,linezolid,1,ok,ok,,4,1,1,4,1,1,,,,,15.0,13909,2304,3313,2551,0.04366,low,32768,no,5,0,0,1,0,0,0,0,4
+qwen3.8-max,modal,Qwen/Qwen3.8-2.4T-A95B,rpl-36542,linezolid,2,ok,ok,,4,1,1,4,1,1,,,,,12.4,13909,13888,3577,2770,0.02498,low,32768,no,5,0,0,1,0,0,0,0,4
+qwen3.8-max,modal,Qwen/Qwen3.8-2.4T-A95B,rpl-36542,linezolid,3,ok,ok,,4,1,1,4,1,1,,,,,12.5,13909,13888,3569,2740,0.02493,low,32768,no,5,0,0,1,0,0,0,0,4
+qwen3.8-max,modal,Qwen/Qwen3.8-2.4T-A95B,rpl-39270,tramadol,1,ok,ok,,1,0,0,1,0,0,,,,,12.0,10593,2304,2418,1993,0.03166,low,32768,no,0,0,0,0,0,0,0,0,1
+qwen3.8-max,modal,Qwen/Qwen3.8-2.4T-A95B,rpl-39270,tramadol,2,ok,ok,,1,0,0,1,0,0,,,,,7.7,10593,10560,1924,1511,0.01425,low,32768,no,0,0,0,0,0,0,0,0,1
+qwen3.8-max,modal,Qwen/Qwen3.8-2.4T-A95B,rpl-39270,tramadol,3,ok,ok,,1,0,0,1,0,0,,,,,8.8,10593,10560,2058,1673,0.01505,low,32768,no,0,0,0,0,0,0,0,0,1
+qwen3.8-max,modal,Qwen/Qwen3.8-2.4T-A95B,rpl-4282,meropenem,1,ok,ok,,6,3,3,6,3,3,7/7,7/7,,,13.1,9927,0,2887,1295,0.03718,low,32768,no,13,0,0,3,0,0,0,0,6
+qwen3.8-max,modal,Qwen/Qwen3.8-2.4T-A95B,rpl-4282,meropenem,2,malformed_output,malformed_output,missing finding field,,,,,,,,,4,6,13.5,9927,9920,4456,3151,0.02923,low,32768,no,13,0,0,3,0,0,0,0,6
+qwen3.8-max,modal,Qwen/Qwen3.8-2.4T-A95B,rpl-4282,meropenem,3,malformed_output,malformed_output,provider output is not a strict finding envelope,,,,,,,,,0,0,15.0,9927,0,3863,2556,0.04303,low,32768,no,,,,,,,,,

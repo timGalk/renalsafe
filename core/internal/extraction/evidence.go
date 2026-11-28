@@ -129,7 +129,7 @@ func resolveModelOutput(raw []byte, prepared preparedSource, input SourceInput) 
 		if f.Band != nil {
 			band := f.Band
 			block, ok := blocks[band.EvidenceID]
-			if !ok || !validBand(*band, block.Text) {
+			if !ok || !bandPolicy.printed(*band, block.Text) {
 				return ExtractionOutput{}, fmt.Errorf("finding %d: unsupported renal band", i+1)
 			}
 			for _, pair := range []struct{ field, value string }{{"lower_value", band.LowerValue}, {"upper_value", band.UpperValue}, {"lower_operator", band.LowerOperator}, {"upper_operator", band.UpperOperator}} {
@@ -201,6 +201,17 @@ func resolveModelOutput(raw []byte, prepared preparedSource, input SourceInput) 
 
 // Verify a printed band as a whole rather than borrowing numbers/operators
 // from unrelated rows in the same table. This is syntax, not clinical approval.
+// bandRules decides whether a renal band and its operators are printed in the
+// cited source. The application always uses strictBands; experiments can score
+// saved answers under an alternative policy without changing it.
+type bandRules struct {
+	printed  func(modelBand, string) bool
+	operator func(op, quote string) bool
+}
+
+var strictBands = bandRules{printed: validBand, operator: func(op, quote string) bool { return strings.Contains(quote, op) }}
+var bandPolicy = strictBands
+
 func validBand(b modelBand, text string) bool {
 	n := func(v string) string { return strings.ReplaceAll(regexp.QuoteMeta(v), `\.`, `[.,]`) }
 	printed := func(op, v string) bool {

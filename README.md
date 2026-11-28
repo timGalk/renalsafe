@@ -179,5 +179,6 @@ Local credentials, backups, generated reports, dependencies, and browser builds 
 | [Release and recovery](docs/release-recovery.md) | Installation, migrations, backups, and recovery |
 | [Evidence and remaining work](docs/release-evidence.md) | Executed checks and independent validation still needed |
 | [Paired model experiment](experiments/model-comparison-v2/README.md) | ChPL pilot, annotation, and comparison protocol |
+| [Experiments](experiments/README.md) | All model experiments, including the hosted-model comparison and its results |
 
 Clinical validation, independently labeled model evaluation, and harder PDF / OCR fidelity remain open. See the [roadmap](.planning/ROADMAP.md) for project progress.
