@@ -75,21 +75,14 @@ func textLanguage(s string) string {
 
 // analyzeLanguage returns nil when the response holds no complete JSON answer.
 func analyzeLanguage(response []byte, input SourceInput) map[string]any {
-	var envelope struct {
-		Choices []struct {
-			FinishReason string `json:"finish_reason"`
-			Message      struct {
-				Content string `json:"content"`
-			} `json:"message"`
-		} `json:"choices"`
-	}
-	if json.Unmarshal(response, &envelope) != nil || len(envelope.Choices) != 1 || envelope.Choices[0].FinishReason != "stop" {
+	content, finish, ok := savedAnswer(response)
+	if !ok || finish != "stop" {
 		return nil
 	}
 	var answer struct {
 		Findings []map[string]any `json:"findings"`
 	}
-	if json.Unmarshal([]byte(envelope.Choices[0].Message.Content), &answer) != nil {
+	if json.Unmarshal([]byte(content), &answer) != nil {
 		return nil
 	}
 	prepared, err := prepareSource(input)

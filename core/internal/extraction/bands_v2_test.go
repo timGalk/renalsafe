@@ -1,7 +1,6 @@
 package extraction
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -157,15 +156,8 @@ func TestLenientBandsAcceptPrintedWording(t *testing.T) {
 func scoreUnderV2(response []byte, input SourceInput, checks string) map[string]any {
 	bandPolicy = lenientBands
 	defer func() { bandPolicy = strictBands }()
-	var envelope struct {
-		Choices []struct {
-			FinishReason string `json:"finish_reason"`
-			Message      struct {
-				Content string `json:"content"`
-			} `json:"message"`
-		} `json:"choices"`
-	}
-	if json.Unmarshal(response, &envelope) != nil || len(envelope.Choices) != 1 || envelope.Choices[0].FinishReason != "stop" {
+	content, finish, ok := savedAnswer(response)
+	if !ok || finish != "stop" {
 		return nil
 	}
 	prepared, err := prepareSource(input)
@@ -173,7 +165,7 @@ func scoreUnderV2(response []byte, input SourceInput, checks string) map[string]
 		return nil
 	}
 	score := map[string]any{"validator": "v2-worded-and-descending-bands"}
-	out, err := resolveModelOutput([]byte(envelope.Choices[0].Message.Content), prepared, input)
+	out, err := resolveModelOutput([]byte(content), prepared, input)
 	if err == nil {
 		err = Validate(out, input)
 	}

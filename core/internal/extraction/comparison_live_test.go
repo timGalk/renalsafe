@@ -19,6 +19,8 @@ import (
 )
 
 type comparisonModel struct {
+	// Provider is "modal" (default) or "openai", the unchanged production adapter.
+	Provider  string         `json:"provider,omitempty"`
 	Label     string         `json:"label"`
 	Endpoint  string         `json:"endpoint"`
 	Model     string         `json:"model"`
@@ -260,10 +262,21 @@ func loadComparison(modelsPath, documentsPath string) ([]comparisonModel, []comp
 			return nil, nil, fmt.Errorf("model %d needs a unique lowercase label", i)
 		}
 		seen[m.Label] = true
-		if m.APIKeyEnv == "" {
-			models.Models[i].APIKeyEnv = "MODAL_API_KEY"
-		} else if !modalKeyName.MatchString(m.APIKeyEnv) {
-			return nil, nil, fmt.Errorf("model %s: api_key_env must be a MODAL_* variable name", m.Label)
+		switch m.Provider {
+		case "", "modal":
+			if m.APIKeyEnv == "" {
+				models.Models[i].APIKeyEnv = "MODAL_API_KEY"
+			} else if !modalKeyName.MatchString(m.APIKeyEnv) {
+				return nil, nil, fmt.Errorf("model %s: api_key_env must be a MODAL_* variable name", m.Label)
+			}
+		case "openai":
+			// Production adapter: fixed endpoint and settings, so none may be configured.
+			if m.Endpoint != "" || len(m.Settings) != 0 || m.APIKeyEnv != "" && m.APIKeyEnv != "OPENAI_API_KEY" {
+				return nil, nil, fmt.Errorf("model %s: the openai provider takes no endpoint, settings or other key", m.Label)
+			}
+			models.Models[i].APIKeyEnv = "OPENAI_API_KEY"
+		default:
+			return nil, nil, fmt.Errorf("model %s: provider must be modal or openai", m.Label)
 		}
 	}
 	for i, d := range documents.Documents {
@@ -277,6 +290,59 @@ func loadComparison(modelsPath, documentsPath string) ([]comparisonModel, []comp
 	return models.Models, documents.Documents, nil
 }
 
+// savedAnswer reads a raw provider response in either wire format: Chat
+// Completions (Modal) or the OpenAI Responses API. finish is "stop" for a
+// complete answer and "length" when the output cap was reached.
+func savedAnswer(response []byte) (content, finish string, ok bool) {
+	var envelope struct {
+		Choices []struct {
+			FinishReason string `json:"finish_reason"`
+			Message      struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+		Status            string `json:"status"`
+		IncompleteDetails *struct {
+			Reason string `json:"reason"`
+		} `json:"incomplete_details"`
+		Output []struct {
+			Type    string `json:"type"`
+			Role    string `json:"role"`
+			Content []struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"output"`
+	}
+	if json.Unmarshal(response, &envelope) != nil {
+		return "", "", false
+	}
+	if len(envelope.Choices) == 1 {
+		return envelope.Choices[0].Message.Content, envelope.Choices[0].FinishReason, true
+	}
+	switch envelope.Status {
+	case "completed":
+		texts := []string{}
+		for _, item := range envelope.Output {
+			if item.Type == "message" && item.Role == "assistant" {
+				for _, part := range item.Content {
+					if part.Type == "output_text" {
+						texts = append(texts, part.Text)
+					}
+				}
+			}
+		}
+		if len(texts) == 1 {
+			return texts[0], "stop", true
+		}
+	case "incomplete":
+		if envelope.IncompleteDetails != nil && envelope.IncompleteDetails.Reason == "max_output_tokens" {
+			return "", "length", true
+		}
+	}
+	return "", "", false
+}
+
 func outcome(callErr error, capture *captureLiveResponse) string {
 	switch {
 	case callErr == nil:
@@ -286,12 +352,7 @@ func outcome(callErr error, capture *captureLiveResponse) string {
 	case capture.status != 0 && capture.status != http.StatusOK:
 		return "http_error"
 	}
-	var response struct {
-		Choices []struct {
-			FinishReason string `json:"finish_reason"`
-		} `json:"choices"`
-	}
-	if json.Unmarshal(capture.body, &response) == nil && len(response.Choices) == 1 && response.Choices[0].FinishReason == "length" {
+	if _, finish, ok := savedAnswer(capture.body); ok && finish == "length" {
 		return "truncated"
 	}
 	switch callErr.Error() {
@@ -363,7 +424,7 @@ func TestLiveModelComparison(t *testing.T) {
 		write(filepath.Join(dir, "sources", doc.ProductID+".json"), input)
 	}
 	for _, m := range models {
-		if _, err := newModalProvider(os.Getenv(m.APIKeyEnv), m.Endpoint, m.Model, m.Settings); err != nil {
+		if _, _, _, err := comparisonProvider(m); err != nil {
 			t.Fatalf("model %s: %v", m.Label, err)
 		}
 	}
@@ -398,18 +459,37 @@ func TestLiveModelComparison(t *testing.T) {
 	t.Log("Comparison artifacts:", dir)
 }
 
+// comparisonProvider builds a model's provider: a Modal chat endpoint, or the
+// production OpenAI adapter exactly as the application configures it.
+func comparisonProvider(m comparisonModel) (Provider, *http.Client, map[string]any, error) {
+	if m.Provider == "openai" {
+		p, err := NewOpenAI(os.Getenv(m.APIKeyEnv), m.Model)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		return p, p.client, map[string]any{"api": "responses", "max_output_tokens": 10000, "reasoning_effort": ReasoningEffort,
+			"text_format": "json_schema strict", "store": false, "truncation": "disabled"}, nil
+	}
+	p, err := newModalProvider(os.Getenv(m.APIKeyEnv), m.Endpoint, m.Model, m.Settings)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return p, p.client, p.GenerationSettings(), nil
+}
+
 // runComparison makes one paid request and saves its artifacts and summary.
 func runComparison(m comparisonModel, doc comparisonDocument, input SourceInput, repeat int, dir string, timeoutSeconds int, write func(string, any)) map[string]any {
 	runDir := filepath.Join(dir, "runs", m.Label, doc.ProductID, "run-"+strconv.Itoa(repeat))
 	record := map[string]any{"label": m.Label, "requested_model": m.Model, "product_id": doc.ProductID,
 		"active_substance": doc.Substance, "repeat": repeat, "source_digest": domain.Digest(input),
 		"rules_created": 0, "rules_approved": 0, "run_dir": runDir}
-	provider, _ := newModalProvider(os.Getenv(m.APIKeyEnv), m.Endpoint, m.Model, m.Settings)
+	provider, client, settings, _ := comparisonProvider(m)
 	capture := &captureLiveResponse{base: http.DefaultTransport}
-	provider.client.Transport = capture
-	provider.client.Timeout = time.Duration(timeoutSeconds) * time.Second
-	record["generation_settings"] = provider.GenerationSettings()
-	record["prompt_schema_hash"] = provider.ManifestHash()
+	client.Transport = capture
+	client.Timeout = time.Duration(timeoutSeconds) * time.Second
+	record["provider"] = ProviderName(provider)
+	record["generation_settings"] = settings
+	record["prompt_schema_hash"] = ProviderManifest(provider)
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutSeconds+20)*time.Second)
 	started := time.Now()
@@ -467,15 +547,8 @@ func meronemChecks(out ExtractionOutput) (map[string]bool, int) {
 // diagnostic only: the run outcome stays as the validator decided, and the
 // findings it keeps are never saved as candidates.
 func diagnoseFindings(response []byte, input SourceInput) (map[string]any, ExtractionOutput, bool) {
-	var envelope struct {
-		Choices []struct {
-			FinishReason string `json:"finish_reason"`
-			Message      struct {
-				Content string `json:"content"`
-			} `json:"message"`
-		} `json:"choices"`
-	}
-	if json.Unmarshal(response, &envelope) != nil || len(envelope.Choices) != 1 || envelope.Choices[0].FinishReason != "stop" {
+	content, finish, ok := savedAnswer(response)
+	if !ok || finish != "stop" {
 		return nil, ExtractionOutput{}, false
 	}
 	failures := []map[string]any{}
@@ -483,7 +556,7 @@ func diagnoseFindings(response []byte, input SourceInput) (map[string]any, Extra
 	var wire struct {
 		Findings []json.RawMessage `json:"findings"`
 	}
-	if json.Unmarshal([]byte(envelope.Choices[0].Message.Content), &wire) != nil || wire.Findings == nil {
+	if json.Unmarshal([]byte(content), &wire) != nil || wire.Findings == nil {
 		failures = append(failures, map[string]any{"finding": 0, "error": "answer is not a JSON object with a findings array"})
 		return map[string]any{"findings": 0, "valid_findings": 0, "failures": failures}, kept, true
 	}
@@ -677,5 +750,29 @@ func TestDiagnoseFindingsKeepsValidFindings(t *testing.T) {
 	truncated, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"finish_reason": "length", "message": map[string]any{"content": "{"}}}})
 	if _, _, ok := diagnoseFindings(truncated, input); ok {
 		t.Fatal("a truncated answer must not be diagnosed")
+	}
+}
+
+func TestSavedAnswerReadsBothWireFormats(t *testing.T) {
+	cases := []struct {
+		raw, content, finish string
+	}{
+		{`{"choices":[{"finish_reason":"stop","message":{"content":"{}"}}]}`, "{}", "stop"},
+		{`{"choices":[{"finish_reason":"length","message":{"content":""}}]}`, "", "length"},
+		{`{"status":"completed","output":[{"type":"reasoning"},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"{\"findings\":[]}"}]}]}`, `{"findings":[]}`, "stop"},
+		{`{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[]}`, "", "length"},
+	}
+	for _, c := range cases {
+		content, finish, ok := savedAnswer([]byte(c.raw))
+		if !ok || content != c.content || finish != c.finish {
+			t.Errorf("%s: got %q %q %v", c.raw, content, finish, ok)
+		}
+	}
+	if _, _, ok := savedAnswer([]byte(`{"status":"failed"}`)); ok {
+		t.Error("a failed response must not count as an answer")
+	}
+	truncated := &captureLiveResponse{status: 200, body: []byte(cases[3].raw)}
+	if got := outcome(fmt.Errorf("provider incomplete or invalid response"), truncated); got != "truncated" {
+		t.Errorf("an OpenAI response cut at max_output_tokens must be truncated, got %s", got)
 	}
 }

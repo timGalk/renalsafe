@@ -46,9 +46,15 @@ def load_dotenv(names):
     return env
 
 
+def key_name(model):
+    if model.get('provider') == 'openai':
+        return 'OPENAI_API_KEY'
+    return model.get('api_key_env') or 'MODAL_API_KEY'
+
+
 def modal_env(models):
     """Environment with each model's token; MODAL_API_KEY may come from a proxy ID/secret pair."""
-    key_names = {m.get('api_key_env') or 'MODAL_API_KEY' for m in models}
+    key_names = {key_name(m) for m in models}
     proxy = {'MODAL_PROXY_TOKEN_ID', 'MODAL_PROXY_TOKEN_SECRET'}
     env = os.environ.copy()
     for name, value in load_dotenv(key_names | proxy).items():
@@ -66,22 +72,32 @@ def check_connection(models, env):
     """One tiny request per model; prints status, model and latency, never the token."""
     failed = 0
     for m in models:
-        token = env[m.get('api_key_env') or 'MODAL_API_KEY']
-        url = m['endpoint'].rstrip('/')
-        if not url.endswith('/chat/completions'):
-            url = url.removesuffix('/v1') + '/v1/chat/completions'
-        body = {**m.get('settings', {}), 'model': m['model'], 'stream': False, 'max_tokens': 512,
-                'messages': [{'role': 'user', 'content': 'Reply with exactly: OK'}]}
+        token = env[key_name(m)]
+        if m.get('provider') == 'openai':
+            # Same request shape as the production adapter (Responses API, reasoning low).
+            url = 'https://api.openai.com/v1/responses'
+            body = {'model': m['model'], 'input': 'Reply with exactly: OK', 'store': False,
+                    'max_output_tokens': 512, 'reasoning': {'effort': 'low'}}
+        else:
+            url = m['endpoint'].rstrip('/')
+            if not url.endswith('/chat/completions'):
+                url = url.removesuffix('/v1') + '/v1/chat/completions'
+            body = {**m.get('settings', {}), 'model': m['model'], 'stream': False, 'max_tokens': 512,
+                    'messages': [{'role': 'user', 'content': 'Reply with exactly: OK'}]}
         request = urllib.request.Request(url, json.dumps(body).encode(), method='POST', headers={
             'Content-Type': 'application/json', 'Accept': 'application/json', 'Authorization': f'Bearer {token}'})
         started = time.monotonic()
         try:
             with urllib.request.urlopen(request, timeout=300) as response:
                 data = json.loads(response.read())
-            choice = data['choices'][0]
+            if 'choices' in data:
+                finish, reply = data['choices'][0].get('finish_reason'), data['choices'][0]['message'].get('content') or ''
+            else:
+                finish = data.get('status')
+                reply = ''.join(part.get('text', '') for item in data.get('output', []) if item.get('type') == 'message'
+                                for part in item.get('content', []))
             print(f'{m["label"]}: HTTP 200 in {time.monotonic() - started:.1f}s; model={data.get("model")}; '
-                  f'finish={choice.get("finish_reason")}; usage={data.get("usage")}; '
-                  f'reply={(choice["message"].get("content") or "")[:80]!r}')
+                  f'finish={finish}; usage={data.get("usage")}; reply={reply[:80]!r}')
             if data.get('model') != m['model'] and not str(data.get('model', '')).startswith(m['model'] + '-'):
                 print(f'  served model differs from configured {m["model"]}; the comparison would reject it.')
                 failed += 1
@@ -197,7 +213,10 @@ def spent(prices_by_label):
     # Per-request summaries also cover comparisons that were interrupted before runs.json.
     for comparison in (ROOT / 'outputs' / 'modal-comparison').iterdir():
         saved = comparison / 'models.json'
-        prices = dict(prices_by_label)
+        # Configured prices cover every model, including runs saved before prices existed.
+        prices = {m['label']: m['price_usd_per_mtok'] for m in json.loads((HERE / 'models.json').read_text())['models']
+                  if m.get('price_usd_per_mtok')} if (HERE / 'models.json').exists() else {}
+        prices.update(prices_by_label)
         if saved.exists():
             prices.update({m['label']: m['price_usd_per_mtok'] for m in json.loads(saved.read_text())['models']
                            if m.get('price_usd_per_mtok')})
