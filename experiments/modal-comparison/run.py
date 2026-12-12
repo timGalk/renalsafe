@@ -4,9 +4,8 @@
 """Compare Modal-hosted models on ChPL rule extraction and candidate formation.
 
 Makes one paid request per model, document and repeat; no automatic retries.
-Reads only the MODAL_* keys named in the model config (or the MODAL_PROXY_TOKEN_ID
-and MODAL_PROXY_TOKEN_SECRET pair) from the ignored .env and
-never prints them. Creates no database rules; drafts stay offline and PENDING.
+Live runs read configured provider keys from the environment or ignored .env.
+Offline reports need no credentials. Drafts remain outside the database.
 """
 import argparse
 import csv
@@ -290,18 +289,47 @@ def pack():
     return 0
 
 
+def model_key(model):
+    return model['label'], model.get('model')
+
+
+def saved_prices(configs):
+    """Use a sibling batch as a fallback only for the same model at an unambiguous price."""
+    prices = {}
+    for model in configs:
+        price = model.get('price_usd_per_mtok')
+        if price and prices.setdefault(model_key(model), price) != price:
+            prices[model_key(model)] = None
+    return prices
+
+
+def configured_prices():
+    path = HERE / 'models.json'
+    if not path.exists():
+        return {}
+    return {m['label']: m['price_usd_per_mtok'] for m in json.loads(path.read_text())['models']
+            if m.get('price_usd_per_mtok')}
+
+
+def model_prices(models, archived, configured):
+    prices = dict(configured)
+    for model in models:
+        price = model.get('price_usd_per_mtok') or archived.get(model_key(model))
+        if price:
+            prices[model['label']] = price
+    return prices
+
+
 def spent(prices_by_label):
-    """Actual cost of every saved comparison request, using each comparison's saved prices."""
+    """Prefer each run's prices, then other archived batches, then local settings."""
     total, unpriced = 0.0, 0
-    configured = {m['label']: m['price_usd_per_mtok'] for m in json.loads((HERE / 'models.json').read_text())['models']
-                  if m.get('price_usd_per_mtok')} if (HERE / 'models.json').exists() else {}
-    for _, saved, summaries in saved_comparisons():
-        # Configured prices cover every model, including runs saved before prices existed.
-        prices = dict(configured)
-        prices.update(prices_by_label)
-        if saved:
-            prices.update({m['label']: m['price_usd_per_mtok'] for m in json.loads(saved)['models']
-                           if m.get('price_usd_per_mtok')})
+    configured = configured_prices()
+    configured.update(prices_by_label)
+    batches = [(json.loads(saved)['models'] if saved else [], summaries)
+               for _, saved, summaries in saved_comparisons() if summaries]
+    archived = saved_prices(m for models, _ in batches for m in models)
+    for models, summaries in batches:
+        prices = model_prices(models, archived, configured)
         for r in summaries:
             cost = request_cost(r.get('usage'), prices.get(r['label']))
             if cost is None:
@@ -360,7 +388,7 @@ def summarize_v2(runs):
 
 
 def summarize_language(runs):
-    """Pool the per-answer Polish-language analysis over every complete answer."""
+    """Pool language diagnostics for responses the analysis parser could decode."""
     pooled = {'phrase_values': Counter(), 'bands': Counter(), 'summary_language': Counter(),
               'unresolved_language': Counter()}
     examples = defaultdict(list)
@@ -448,12 +476,15 @@ def fmt_cost(value):
 
 def build_report(out, seed=2026):
     runs = json.loads((out / 'runs.json').read_text())
-    # Runs saved before prices existed fall back to the current models.json prices.
-    prices = {}
-    for config in [HERE / 'models.json', out / 'models.json']:
-        if config.exists():
-            prices.update({m['label']: m['price_usd_per_mtok'] for m in json.loads(config.read_text())['models']
-                           if m.get('price_usd_per_mtok')})
+    config = out / 'models.json'
+    models = json.loads(config.read_text())['models'] if config.exists() else []
+    archived = {}
+    if any(not m.get('price_usd_per_mtok') for m in models):
+        archived = saved_prices(m for _, saved, summaries in saved_comparisons() if saved and summaries
+                                for m in json.loads(saved)['models'])
+    prices = model_prices(models, archived, {})
+    if any(r['label'] not in prices for r in runs):
+        prices = {**configured_prices(), **prices}
     for r in runs:
         r['cost_usd'] = request_cost(r.get('usage'), prices.get(r['label']))
     labels = list(dict.fromkeys(r['label'] for r in runs))
@@ -510,7 +541,7 @@ def build_report(out, seed=2026):
         v2 = m['v2']
         lines.append(f'| {label} | {m["valid_output_rate"]} | {v2["valid_output_rate"]} | {v2["banded_findings"]} | '
                      f'{v2["formable_candidates"]} | {", ".join(v2["meronem_checks_passed"]) or "–"} | {v2["outcomes"]} |')
-    lines += ['', '## Polish-language handling (all complete answers, valid or not)', '',
+    lines += ['', '## Polish-language handling (decodable responses only)', '',
               'Source-phrase values (dose text, units, metric) checked against the cited Polish block. Bands: '
               'symbols as printed vs Polish wording/descending ranges correctly converted vs reversed bounds copied.', '',
               '| Model | Answers | Phrases exact | Wrong block cited | Translated | Diacritics lost | Inflection/reorder | Other | '
@@ -579,7 +610,14 @@ def combine(sources, name):
     for source in sources:
         source = Path(source).resolve()
         for m in json.loads((source / 'models.json').read_text())['models']:
-            models.setdefault(m['label'], m)
+            first = models.setdefault(m['label'], m)
+            if model_key(first) != model_key(m):
+                raise ValueError(f"Different models share label {m['label']}")
+            price = m.get('price_usd_per_mtok')
+            if price and first.get('price_usd_per_mtok') and first['price_usd_per_mtok'] != price:
+                raise ValueError(f"Conflicting prices for {m['label']}")
+            if price:
+                first['price_usd_per_mtok'] = price
         for d in json.loads((source / 'documents.json').read_text())['documents']:
             documents.setdefault(d['product_id'], d)
         for r in sorted(json.loads((source / 'runs.json').read_text()), key=lambda r: r['repeat']):
@@ -599,7 +637,8 @@ GOLD_KINDS = {'banded_regimen', 'dialysis', 'no_adjustment', 'recommendation_abs
 def check_gold(directory=HERE / 'gold'):
     """Format check for filled gold labels; it does not judge clinical correctness."""
     import re
-    documents = {row['product_id']: row for row in csv.DictReader((directory / 'gold_documents.csv').open(encoding='utf-8'))}
+    with (directory / 'gold_documents.csv').open(encoding='utf-8', newline='') as handle:
+        documents = {row['product_id']: row for row in csv.DictReader(handle)}
     texts, page_counts = {}, {}
     manifest = {d['product_id']: d for d in json.loads((ROOT / 'data/sources/pl-2026-11-09/manifest.json').read_text())['documents']}
     for product in documents:
@@ -608,7 +647,9 @@ def check_gold(directory=HERE / 'gold'):
         page_counts[product] = manifest[product]['physical_page_count']
     problems, filled = [], Counter()
     number = re.compile(r'^(0|[1-9][0-9]*)(\.[0-9]+)?$')
-    for line, row in enumerate(csv.DictReader((directory / 'gold_regimens.csv').open(encoding='utf-8')), 2):
+    with (directory / 'gold_regimens.csv').open(encoding='utf-8', newline='') as handle:
+        regimens = list(csv.DictReader(handle))
+    for line, row in enumerate(regimens, 2):
         where = f'gold_regimens.csv line {line} ({row["product_id"]} #{row["regimen_id"]})'
         if not row['kind'].strip():
             if any(v.strip() for k, v in row.items() if k not in ('product_id', 'regimen_id')):

@@ -102,9 +102,9 @@ The [hosted model comparison](experiments/modal-comparison/README.md) tested nin
 | Application validator (v1) | 77 / 189 | 40.7% |
 | Experimental validator (v2) | 107 / 189 | 56.6% |
 
-The experimental validator also recognises ranges written in words and descending order. These figures measure how often responses passed software checks. Clinical accuracy remains unverified.
+The experimental validator also recognises ranges written in words and descending order. Of the 77 strict acceptances, 27 yielded at least one draft. All 53 draft instances came from Meronem or Linezolid Eugia and retained conditions that blocked approval. Clinical accuracy remains unverified.
 
-[Methods](experiments/modal-comparison/report/METHODS.md) · [Full report](experiments/modal-comparison/report/REPORT.md) · [Request data (CSV)](experiments/modal-comparison/report/runs.csv) · [Reproduce scores offline](experiments/modal-comparison/results/README.md) · [All experiments](experiments/README.md)
+[Methods](experiments/modal-comparison/report/METHODS.md) · [Full report](experiments/modal-comparison/report/REPORT.md) · [Request data (CSV)](experiments/modal-comparison/report/runs.csv) · [Rebuild the report from saved responses](experiments/modal-comparison/results/README.md) · [All experiments](experiments/README.md)
 
 ## Developer resources
 

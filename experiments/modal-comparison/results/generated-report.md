@@ -55,7 +55,7 @@ v1 is the application validator. v2 also accepts bands printed in words ("mniejs
 | qwen3.8-max | 0.476 | 0.667 | 18 | 12 | 7/7 | {'ok': 14, 'invalid_output': 4, 'malformed_output': 3} |
 | gpt-5.4-mini | 0.571 | 0.667 | 15 | 11 | 7/7, 7/7, 7/7 | {'ok': 14, 'invalid_output': 7} |
 
-## Polish-language handling (all complete answers, valid or not)
+## Polish-language handling (decodable responses only)
 
 Source-phrase values (dose text, units, metric) checked against the cited Polish block. Bands: symbols as printed vs Polish wording/descending ranges correctly converted vs reversed bounds copied.
 

@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
+from unittest.mock import patch
 
 import run
 
@@ -71,10 +72,6 @@ class ReportTest(unittest.TestCase):
             self.assertEqual(sorted(k['label'] for k in key.values()), ['a', 'a', 'b', 'b'])
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class CostTest(unittest.TestCase):
     def test_cached_tokens_and_ceiling(self):
         price = {'input': 0.15, 'cached_input': 0.03, 'output': 0.50}
@@ -86,6 +83,59 @@ class CostTest(unittest.TestCase):
 
 
 class CombineTest(unittest.TestCase):
+    def test_missing_first_price_with_no_private_config(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(run, 'HERE', Path(tmp)), \
+                patch.object(run, 'RESULTS', Path(tmp) / 'results'), contextlib.redirect_stdout(io.StringIO()):
+            price = {'input': 1.0, 'output': 2.0}
+            first, second = run.RESULTS / 'first', run.RESULTS / 'second'
+            for folder in (first, second):
+                result = record(folder, 'a', 'doc', bands=['26'])
+                (Path(result['run_dir']) / 'summary.json').write_text(json.dumps(result))
+                (folder / 'runs.json').write_text(json.dumps([result]))
+                (folder / 'documents.json').write_text(json.dumps({'documents': [{'product_id': 'doc'}]}))
+                model = {'label': 'a', 'model': 'same-id', 'endpoint': folder.name}
+                if folder == second:
+                    model['price_usd_per_mtok'] = price
+                (folder / 'models.json').write_text(json.dumps({'models': [model]}))
+            spent, unpriced = run.spent({})
+            self.assertEqual(unpriced, 0)
+            self.assertAlmostEqual(spent, 0.00028)
+            run.build_report(first)
+            self.assertEqual(json.loads((first / 'report.json').read_text())['models']['a']['cost_usd'], 0.0001)
+            for name, sources in [('forward', [first, second]), ('reverse', [second, first])]:
+                run.combine(sources, name)
+                out = run.RESULTS / ('combined-' + name)
+                config = json.loads((out / 'models.json').read_text())['models'][0]
+                self.assertEqual(config['endpoint'], sources[0].name)
+                self.assertEqual(config['price_usd_per_mtok'], price)
+                self.assertEqual(json.loads((out / 'report.json').read_text())['models']['a']['cost_usd'], 0.0003)
+            self.assertNotIn('price_usd_per_mtok', (first / 'models.json').read_text())
+
+    def test_only_borrow_prices_for_matching_unambiguous_model(self):
+        m = {'label': 'a', 'model': 'X'}
+        priced = dict(m, price_usd_per_mtok={'input': 1})
+        other = dict(m, price_usd_per_mtok={'input': 2})
+        self.assertNotIn('a', run.model_prices([m], run.saved_prices([dict(priced, model='Y')]), {}))
+        prices = run.saved_prices([priced, other])
+        self.assertNotIn('a', run.model_prices([m], prices, {}))
+        self.assertEqual(run.model_prices([priced], prices, {})['a'], {'input': 1})
+
+    def test_conflicting_model_ids_or_prices_are_not_combined(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(run, 'RESULTS', Path(tmp)):
+            first, second = run.RESULTS / 'first', run.RESULTS / 'second'
+            model = {'label': 'a', 'model': 'X', 'price_usd_per_mtok': {'input': 1}}
+            for folder in (first, second):
+                folder.mkdir()
+                (folder / 'documents.json').write_text('{"documents": []}')
+                (folder / 'runs.json').write_text('[]')
+            (first / 'models.json').write_text(json.dumps({'models': [model]}))
+            for change, message in [({'model': 'Y'}, 'Different models'),
+                                    ({'price_usd_per_mtok': {'input': 2}}, 'Conflicting prices')]:
+                with self.subTest(change=change):
+                    (second / 'models.json').write_text(json.dumps({'models': [{**model, **change}]}))
+                    with self.assertRaisesRegex(ValueError, message):
+                        run.combine([first, second], 'test')
+
     def test_repeats_renumbered_across_comparisons(self):
         with tempfile.TemporaryDirectory() as tmp:
             dirs = []
@@ -169,3 +219,7 @@ class ArchiveTest(unittest.TestCase):
                 self.assertEqual(run.spent({}), (4.0, 0))      # both runs, from the archive
             finally:
                 run.RESULTS = original
+
+
+if __name__ == '__main__':
+    unittest.main()

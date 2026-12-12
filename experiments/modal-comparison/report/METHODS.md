@@ -1,19 +1,12 @@
-# Methods: LLM rule extraction from Polish ChPLs
+# Methods for evaluating renal rule extraction from Polish ChPLs
 
-Nov 28, 2026 · @Tim
+26 and 28 November 2026 · [Results](REPORT.md) · [Request data](runs.csv) · [Rebuild the analysis](../results/README.md)
 
 ## Aim and research questions
 
-This study evaluated whether hosted open-weight large language models (LLMs) can extract renal dose-adjustment rules from Polish Summaries of Product Characteristics (ChPL) and turn them into reviewable rule candidates. Eight open-weight models served on Modal were compared on seven documents, three times each, in the same extraction pipeline the RenalSafe application uses. The application's production model, gpt-5.4-mini, was run the same way as a baseline.
+This study measured how often RenalSafe accepted a hosted model’s extraction from a Polish Summary of Product Characteristics (ChPL) and how often the response supplied a draft for pharmacist review. It also examined failure causes, agreement on renal bands, copying of Polish source phrases, latency and estimated cost.
 
-The comparison addressed four research questions:
-
-1. **Usability.** How often does each model return an answer the application accepts?
-2. **Failure causes.** When an answer is rejected, is the cause model behaviour (truncation, malformed output, unsupported values) or the design of the application's validator?
-3. **Rule quality.** How complete and consistent are the extracted rules and the pending rule candidates formed from them?
-4. **Language.** Do models that are not specifically optimised for Polish show Polish-specific handling errors?
-
-Cost and latency were recorded as secondary outcomes. The design is descriptive and repeated-measures: 9 models × 7 documents × 3 repeats, 189 requests in total. It compares configured pipelines, not raw model capability.
+Eight models ran on Modal and GPT-5.4 mini ran through RenalSafe’s OpenAI adapter. Each configuration processed seven documents three times, giving 189 main requests. Two preliminary requests tested the output limit. The models generated their answers online. All subsequent analyses used the saved responses and records.
 
 ## System under evaluation
 
@@ -23,7 +16,8 @@ Every model ran through the unchanged production extraction pipeline of RenalSaf
 2. **Prompt.** The production system prompt and the output JSON schema were sent as the system message, and the source blocks as the user message, through an OpenAI-compatible Chat Completions request with streaming disabled. For gpt-5.4-mini, the production adapter sends the same prompt and source through the OpenAI Responses API, with the schema enforced by the provider (strict JSON schema). The prompt requires values to be copied in the source language, one finding per renal band, operators only where printed, no unit conversion, and an explicit abstention when no renal instruction exists.
 3. **Output contract.** Each finding holds one renal band (printed range, upper bound, lower bound or bounded interval), metric, method, renal unit, adjusted dose and interval. Each value references the evidence block it is copied from. Qualifiers (population, dialysis, baseline dose, monitoring) are given as evidence references, never as model-written text. The application attaches the exact source quotation itself.
 4. **Resolution and validation (validator v1).** The answer is decoded strictly, so unknown or missing fields are rejected. Every value must occur literally in its cited block (whitespace collapsed, decimal comma normalised). Numbers must be single decimals, operators must be printed, bands must match the printed pattern, and the lower bound must not exceed the upper. As in production, a single failing value rejects the whole answer.
-5. **Rule formation (offline).** Each validated finding was converted into a PENDING rule draft, mirroring the application's review form and its candidate-saving logic. The draft takes its renal range from the band, its dose text and interval from the finding, and an anchor quotation that must occur exactly once in its passage. All unresolved conditions and qualifiers are retained as unmodelled conditions, which block approval. The renal metric (Cockcroft–Gault CrCl or CKD-EPI eGFR), the action, and the inclusivity of unprinted boundaries are left as human decisions. No rule was written to the database or approved.
+5. **Draft formation.** The harness created an offline candidate record for each validated finding. It used the first dose-text fact as the quotation anchor when available, otherwise the first cited fact. A banded finding passed the [`Formable` check](../../../core/internal/extraction/experiment_comparison_test.go) when its numeric bounds parsed and formed a valid renal interval, it supplied dose text or a dosing interval, and both its quotation and passage ID were nonempty. If the quotation did not occur exactly once in its passage, the harness recorded a separate review issue. Uniqueness was not a condition of `Formable`.
+6. **Review requirements.** The harness retained unresolved conditions and qualifiers and set the approval block whenever any remained. Reviewers still need to decide the renal metric, action and inclusivity of unstated boundaries. The experiment neither wrote rules to the database nor approved them.
 
 ## Source documents
 
@@ -41,13 +35,13 @@ Documents were chosen for clinical relevance and for diversity in how renal band
 | rpl-36542 | Linezolid Eugia 2 mg/mL | linezolid | IV, solution | Likely no adjustment; caution below 30 ml/min |
 | rpl-1905 | DIGOXIN WZF 250 µg | digoxin | Oral tablets | Renal dosing given mainly in prose |
 
-Colistin (rpl-1541) was initially selected but excluded. Its PDF begins with an XMP metadata packet before the `%PDF-` header, which the application's upload check rejects; four other corpus PDFs share this property. The declared product contexts were taken from section 1 and section 4.1 of each document. Input size was roughly 10,000 to 15,000 prompt tokens per request.
+Colistin (rpl-1541) was initially selected but excluded. Its PDF begins with an XMP metadata packet before the `%PDF-` header, which the application's upload check rejects; four other corpus PDFs share this property. The declared product contexts were taken from section 1 and section 4.1 of each document. Individual requests used 8,847 to 18,538 input tokens. Mean input size by model ranged from 10,850 to 14,713 tokens.
 
 ## Models and deployment
 
 Eight models were served as Modal "Model APIs": shared, per-token-billed endpoints exposing an OpenAI-compatible `/v1/chat/completions` interface. Each model had its own endpoint in the same Modal workspace (region us-west), authenticated with a workspace proxy token.
 
-Of the 13 shared models listed in the Modal library on 26 November 2026, five were excluded as duplicates of included models: an EU-hosted copy, a superseded version, the predecessor of Kimi K3.1 Pro, and two vision variants. The set was chosen to support four planned contrasts:
+Of the 13 shared models listed in the Modal library on 26 November 2026, five were excluded as duplicates of included models: an EU-hosted copy, a superseded version, the predecessor of Kimi K3.1 Pro, and two vision variants. The study included four comparisons among Modal models and an application baseline.
 
 - **Quantisation:** GLM 5.3 Flash against its NVFP4 checkpoint.
 - **Size within a family:** GLM 5.3 Flash against GLM 5.3.
@@ -69,7 +63,7 @@ Of the 13 shared models listed in the Modal library on 26 November 2026, five we
 
 All eight Modal models are mixture-of-experts; OpenAI publishes no architecture details for gpt-5.4-mini. Specifications and prices are as published on each model's Modal library page on 26 November 2026, and on OpenAI's model page for gpt-5.4-mini on 28 November 2026. Before the experiment, one short request per endpoint confirmed that the returned model ID matched the configured one and that the endpoint accepted the configured settings.
 
-The gpt-5.4-mini arm is a baseline, not a like-for-like arm. It ran through the unchanged production adapter: OpenAI Responses API, provider-enforced strict JSON schema, a 10,000-token output cap, `reasoning.effort: low`, `store: false` and truncation disabled. This measures the production model exactly as deployed. Schema enforcement rules out malformed output, and the lower cap makes truncation more likely; both are properties of the deployed configuration and are reported as such.
+GPT-5.4 mini served as the application baseline. Its adapter uses the OpenAI Responses API, a strict provider-enforced JSON schema, a 10,000-token output limit, low reasoning effort, `store: false` and disabled input truncation. Differences in output limits and schema enforcement restrict direct comparisons between providers.
 
 ## Generation settings
 
@@ -81,14 +75,12 @@ All Modal models received the same prompt, schema, source input and output cap o
 | Output cap | `max_tokens` 32,768 | `max_output_tokens` 10,000 |
 | `stream` | false | not applicable |
 | `temperature`, `top_p` | provider defaults (not sent) | provider defaults (not sent) |
-| Output format | schema given in the prompt; no provider-side enforcement | schema given in the prompt and enforced (`json_schema`, strict) |
+| Output format | schema given in the prompt; no provider-side enforcement | schema enforced through `text.format` (`json_schema`, strict) |
 | Retrieval | disabled (full input) | disabled (full input) |
 | Reasoning | `low` for DeepSeek, Inkling, Muse and Qwen; `none` for both GLM 5.3 Flash variants; not sent for GLM 5.3 and Kimi K3.1 Pro | `low` |
 | Other | none | `store: false`, `truncation: disabled` |
 
-The reasoning policy followed one rule: where a model documents `reasoning_effort`, use `low`, the value the application sends to its other providers. GLM 5.3 and Kimi K3.1 Pro document no control, so none was sent. Both GLM 5.3 Flash variants were given `none`, the value in the endpoint's example request, to keep that quantisation pair identical. These endpoints still produced reasoning tokens with `none`, as did a check on the NVFP4 endpoint with `chat_template_kwargs: {"enable_thinking": false}`, so reasoning could not be disabled for the GLM family.
-
-For the Modal models, schema enforcement was deliberately not used, although some support it (for example Qwen3.8-Max). This kept their output contract identical and matched the production adapter for providers without structured output. gpt-5.4-mini keeps the enforcement its production adapter uses.
+The two GLM Flash endpoints received the same reasoning setting. Both returned reasoning tokens even with `reasoning_effort: none`. The Modal configurations relied on the schema in the prompt, so the results also reflect differences in providers’ handling of structured output.
 
 ## Experimental procedure
 
@@ -99,9 +91,9 @@ The 168 Modal requests were made on 26 November 2026 and the 21 gpt-5.4-mini req
 3. **Repeats 2 and 3.** All eight Modal models ran together.
 4. **Production baseline.** gpt-5.4-mini ran all three repeats with the same harness, documents and scoring, after a connection check confirmed the served snapshot `gpt-5.4-mini-2026-03-17`.
 
-Within each model, requests ran sequentially in document order. Models ran concurrently, each on its own endpoint, so no endpoint received parallel requests from the harness. Each request had a 600-second HTTP deadline. A response was accepted for validation only with HTTP 200, a single choice (for gpt-5.4-mini, one output text and response status completed), finish reason `stop`, no tool calls, and a returned model ID equal to the requested one.
+Requests ran sequentially within each model and concurrently across Modal endpoints. The study set a 600-second HTTP deadline per request using `--timeout-seconds 600`. The runner defaults to 300 seconds. Both providers required HTTP 200. Modal responses had to contain one choice, a stop finish reason, no tool calls and the requested model ID. The OpenAI adapter required a completed response with one assistant output text and allowed a dated snapshot of the requested model.
 
-Spending was capped at 30 USD. Before each run, the runner added the actual cost of all saved requests to a worst-case estimate (every request reaching the output cap, with 40,000 input tokens) and refused to start if the total exceeded the cap. Total spend for all 189 requests and the pilot was 10.54 USD, of which gpt-5.4-mini cost 0.24 USD, computed from reported token usage and the list prices above; Modal's billing is authoritative.
+The runner checked the USD 30 budget against estimated prior spending and an upper estimate for each proposed batch using 40,000 input tokens and the configured output limit per request. Estimated costs were USD 10.52 for the 189 main requests and USD 10.54 including both pilots. Connection checks were excluded. These figures use reported token usage and the archived rates. Provider invoices determine actual charges.
 
 ## Outcome measures
 
@@ -119,10 +111,10 @@ Secondary measures:
 
 - **Meronem source checks.** Seven automatic checks against the printed Meronem table: three distinct adult rows; relative doses kept unconverted with correct intervals; baseline dose dependencies preserved; no estimation method assumed; printed boundaries not interpolated; dialysis timing preserved; and the absence of a peritoneal-dialysis recommendation preserved. These are engineering regression checks, not independent clinical labels.
 - **Per-finding diagnostic.** For complete answers that were rejected or malformed, each finding was re-validated on its own. The number of findings that would pass, and the failure reason for each one that would not, were recorded as a diagnostic only; the request outcome was unchanged.
-- **Rule formation.** For each finding: whether it has a renal band; whether its draft is formable (a valid interval, an adjusted dose or interval, and a unique anchor quotation); how many human decisions it still needs; and how many qualifiers it retains. The formation rate is formable drafts divided by banded findings.
-- **Band agreement.** For each document, the set of printed bands in each model's first valid answer, compared pairwise with the Jaccard index, plus the bands produced by a majority of models. Within-model stability is whether a model's valid answers gave identical bands across repeats. Agreement measures consistency, not correctness.
-- **Polish-language handling.** Every source-phrase value in every complete answer was classified against its cited block: exact, cited from the wrong block, translated into English, diacritics lost, inflection or word order changed, or other. Every band was classified as printed with a symbol or dash, correctly converted from words or a descending range, copied with reversed bounds, a single value forced into a range, or unsupported. Summary language was detected heuristically from Polish characters and common words.
-- **Cost and latency.** Prompt, cached, completion and reasoning tokens as reported by the endpoint; cost from usage and list prices; wall-clock time per request.
+- **Draft yield.** Each strictly accepted response with at least one formable draft counted once. The denominator was all 189 requests, or 21 for a single model. Draft instances counted each formable finding, including repeats. The formation rate divided formable drafts by banded findings in accepted responses. The harness recorded human decisions, retained qualifiers and approval blocks separately. Diagnostic candidates and v2 results were excluded from strict yield.
+- **Band agreement.** For each document, the set of printed bands in each model's first valid answer, compared pairwise with the Jaccard index, plus the bands produced by a majority of models. Pairs with two empty sets were excluded. For documents with at least two accepted repeats and at least one band, stability concerned whether the band sets were identical across accepted repeats. Agreement measures consistency, not correctness.
+- **Polish-language handling.** The analysis covered 149 responses with decodable findings, including 15 that failed the strict schema. It excluded 37 truncated responses and three malformed answers that could not be decoded. The classifier compared each source-phrase value with its cited block and assigned a category of exact, cited from the wrong block, translated into English, diacritics lost, inflection or word order changed, or other. Every band was classified as printed with a symbol or dash, correctly converted from words or a descending range, copied with reversed bounds, a single value forced into a range, or unsupported. Summary language was detected heuristically from Polish characters and common words.
+- **Cost and latency.** The runner estimated cost from input and output tokens at archived rates, using the cached input rate where applicable. Reasoning tokens were reported separately as part of output usage. Cost per strict acceptance divided the cost of all requests for that model by its number of v1 acceptances. Latency was wall-clock time per request.
 
 One check was corrected before analysis. The Meronem interval check originally required the unit `godzin` on every row, but the source prints `co 24 godziny` on the third row. Exact copying was therefore failing, so on that row the check was changed to accept the printed `godziny` as well as the shared stem `godzin`, and all saved answers were re-scored.
 
@@ -138,11 +130,11 @@ Validator v2 differs from v1 in these respects only:
 - A preceding *nie* ("not") turns a comparison into the inclusive opposite: "nie większy niż 50" is accepted as `≤` 50 and never as `>` 50.
 - "A do B" ranges are accepted as printed ranges, and descending dash ranges are accepted when the model reports the lower value first.
 
-The same saved responses were re-scored under v2 offline, with no new requests. In the application code, band and operator checks were routed through a named policy whose default is the unchanged strict rule, and the existing test suite confirmed production behaviour did not change. Because v2 was designed after the results were seen, v2 figures show how much of the rejection rate is attributable to the validator; they are not a pre-specified outcome.
+The same saved responses were re-scored under v2 offline, with no new requests. In the application code, band and operator checks were routed through a named policy whose default is the unchanged strict rule, and the existing test suite confirmed production behaviour did not change. The difference between v1 and v2 describes the effect of those parsing changes on the saved responses. The v2 results are exploratory.
 
 ## Reference labels
 
-Correctness beyond Meronem is assessed against reference labels prepared from the original PDFs, blind to all model outputs. At the time of writing, the labelling protocol and template are fixed and labelling is pending.
+Independent reference labels were unavailable. The [annotation protocol and templates](../gold/README.md) describe planned work using the original PDFs, with annotators blinded to model outputs. The seven automatic Meronem checks are software regression tests.
 
 Annotators record one row per renal regimen or renal statement in each document. Row kinds are banded regimen, dialysis instruction, no-adjustment statement, explicit absence of a recommendation, renal contraindication, and caution or monitoring. Separate tables for different populations or administration modes give separate rows. Each row holds:
 
@@ -167,18 +159,13 @@ The analysis is descriptive. With seven documents, no significance tests are per
 - **Per document and repeat:** an outcome matrix (model × document, one symbol per repeat), which shows both document difficulty and run-to-run stability.
 - **Across models:** band agreement and majority bands per document, under each validator.
 
-All outcomes are reported, including truncated, malformed and rejected requests. Rejected answers contribute only to the per-finding diagnostic, never to validity. For human assessment of the drafts, a review sheet lists every candidate draft in shuffled order with the model identity hidden, its key held separately, and blank rating columns for evidence support, band and dose correctness, qualifier completeness, unsupported additions and usability as a pending candidate.
+All outcomes are reported, including truncated, malformed and rejected requests. Rejected responses count in the denominator and may contribute to diagnostics, language analysis and exploratory rescoring. They never contribute to strict draft yield. For human assessment of the drafts, a review sheet lists every candidate draft in shuffled order with the model identity hidden, its key held separately, and blank rating columns for evidence support, band and dose correctness, qualifier completeness, unsupported additions and usability as a pending candidate.
 
 ## Reproducibility and data handling
 
-The input and raw output of every request are saved, so every score can be recomputed offline without contacting a model. Repeating a request may produce a different answer.
+The [offline procedure](../results/README.md) verifies the analysis of fixed responses. It uses stored strict outcomes and candidate records, revisits output classifications and Meronem checks, reruns the per-finding diagnostics and computes v2 and language scores. The Python runner then combines the four main batches for comparison with the archived reference report. A separate [live run](../README.md) sends new requests to providers and may produce different answers.
 
-- **Code.** The harness is a Go live test in the extraction package plus a Python runner (`experiments/modal-comparison/run.py`), selecting either a Modal endpoint or, with `provider: openai`, the unchanged production OpenAI adapter, on the branch `experiment/modal-model-comparison` of the RenalSafe repository. Offline unit tests cover the endpoint contract, draft formation, the per-finding diagnostic, the v2 band rules, the language classifier and report building.
-- **Configuration.** Each run directory stores the model list (endpoints, served IDs, settings, prices) and the document list with declared product contexts.
-- **Per request:** the raw provider response, a summary (outcome, timings, token usage, settings, prompt and schema hash), the validated result, the candidate drafts, and the diagnostic and v2 scores.
-- **Per document:** the exact source input sent, with the PDF hash.
-
-Scoring changes were applied by re-scoring saved responses; raw responses were never modified. Access tokens were read from an untracked environment file and redacted from all saved artifacts. Only public product documents were sent, with no patient data. Because the models are hosted, weights and serving configuration may change after the experiment; served model IDs, dates and published specifications were therefore recorded.
+Each batch records document contexts, input data, model identifiers and settings. Per-request records include the provider response, outcome, timings, usage and applicable findings and drafts. The first GLM Flash NVFP4 batch lacks rates. The runner recovers them from a later batch with the same label and model ID. The archive excludes credentials and masks the private Modal workspace. The study sent public product information and no patient data.
 
 ## Threats to validity
 
@@ -186,7 +173,7 @@ The results describe how these configured pipelines behaved on seven Polish docu
 
 | Threat | Effect | Mitigation |
 | --- | --- | --- |
-| Correctness measured only on Meronem so far | "Valid" means correctly formatted and cited, not clinically correct | Blind reference labels for all seven documents; blinded human review sheet |
+| No independent reference labels | Acceptance measures software checks only | Seven Meronem regression checks and a protocol for future blinded review |
 | Small sample: 7 documents, 3 repeats | Rates are imprecise; documents differ greatly in difficulty | Descriptive reporting only; per-document outcome matrix |
 | Meronem was the prompt's development document | Its results are not held out | Reported as development data; other documents unseen during prompt design |
 | Validator v2 and the Meronem unit fix were made after seeing results | Risk of tuning the scoring to the data | v1 remains primary; both changes documented, with raw responses unchanged |
