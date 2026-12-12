@@ -14,8 +14,6 @@ The hosted comparison tests how well models extract renal rules from Polish prod
   ignored `outputs/` folder; findings are summarised in
   [the online extraction guide](../docs/online-extraction-guide.md).
 
-The earlier Qwen and MedGemma [notebook experiments](https://github.com/timGalk/renalsafe/tree/c5fefba291cb424e51653fb5a0fc6c0a4cec5176/experiments) remain available in the repository history.
-
 ## Conventions
 
 - One folder per experiment, holding its code, configuration, report and results.
