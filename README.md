@@ -1,184 +1,135 @@
-# 🩺 RenalSafe
+<h1 align="center">RenalSafe</h1>
 
-### Renal dose assessment, source evidence, and human review
+<p align="center">
+  <strong>Renal dose assessment with traceable evidence and pharmacist review</strong>
+</p>
 
-A local academic clinical decision support application built with **Go**, **React / TypeScript**, and **PostgreSQL + pgvector**.
+<p align="center">
+  <a href="https://github.com/timGalk/renalsafe/actions/workflows/core.yml"><img src="https://github.com/timGalk/renalsafe/actions/workflows/core.yml/badge.svg?branch=main" alt="Core CI"></a>
+  <a href="core/"><img src="https://img.shields.io/badge/Go-1.25-007D9C?logo=go&amp;logoColor=white" alt="Go 1.25"></a>
+  <a href="web/"><img src="https://img.shields.io/badge/React-TypeScript-3178C6?logo=react&amp;logoColor=white" alt="React and TypeScript"></a>
+  <a href="docs/architecture.md#database"><img src="https://img.shields.io/badge/PostgreSQL-18%20%2B%20pgvector-4169E1?logo=postgresql&amp;logoColor=white" alt="PostgreSQL 18 and pgvector"></a>
+  <a href="compose.yaml"><img src="https://img.shields.io/badge/Docker-Compose-1D63ED?logo=docker&amp;logoColor=white" alt="Docker Compose"></a>
+</p>
 
-[![Go](https://img.shields.io/badge/Go-00ADD8?style=flat-square&logo=go&logoColor=white)](core/)
-[![React](https://img.shields.io/badge/React-20232A?style=flat-square&logo=react&logoColor=61DAFB)](web/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)](web/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white)](docs/architecture.md#database)
-[![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white)](compose.yaml)
+<p align="center">
+  <a href="#installation">Quick start</a> ·
+  <a href="#first-sign-in">First sign-in</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#experiments">Experiments</a> ·
+  <a href="docs/README.md">Documentation</a> ·
+  <a href="AUTHORSHIP.md">Authorship</a>
+</p>
 
-[🚀 Installation](#installation) · [🔑 First sign-in](#first-sign-in) · [📚 Documentation](docs/README.md) · [🛠️ Development](docs/development.md)
+RenalSafe is a local clinical decision support prototype for studying how kidney function and product-specific prescribing rules affect a medication assessment. It calculates creatinine clearance (Cockcroft–Gault) and eGFR (CKD-EPI 2021), checks for an applicable approved rule and shows the evidence behind the result.
 
-> 🧪 **Synthetic patients only.** This is an academic prototype, without clinically approved dosing rules. Cases without an applicable approved rule return **manual review required**. Model suggestions always require human review.
+> [!IMPORTANT]
+> **Use synthetic patients only.** RenalSafe has no clinically approved dosing rules and has not undergone clinical validation. When no approved rule applies, the engine returns **Manual review required** and withholds an automated dose.
 
-<a id="what-you-can-do"></a>
+## Installation
 
-## ✨ What you can do
-
-| Workflow | Features |
-|---|---|
-| 🧮 **Assess renal function** | Cockcroft–Gault and CKD-EPI 2021, explicit units, uncertainty checks, and cited results |
-| 👤 **Manage synthetic cases** | Patient profiles, dated laboratory observations, shared access, and saved assessments |
-| 🔎 **Inspect source evidence** | Versioned SmPC / ChPL PDFs, quotations, page references, and evidence search |
-| 📝 **Prepare and review rules** | Manual candidates or optional OpenAI / NVIDIA suggestions, saved as PENDING for pharmacist review |
-| 🔁 **Reproduce results** | Historical replay, JSON / printable reports, and an immutable application audit trail |
-
-## 🔄 From source to assessment
-
-```mermaid
-flowchart LR
-    Source["📄 Official source PDF"] --> Review["💊 PENDING candidate<br/>Pharmacist review"]
-    Review -->|APPROVED rule| Engine["🧮 Deterministic assessment"]
-    Case["🧪 Synthetic case + labs"] --> Engine
-    Engine --> Result["📋 Cited result + saved history"]
-```
-
-Manual preparation and optional AI extraction both feed the PENDING review workflow. The decision engine uses eligible approved rules; missing rules produce a manual-review result.
-
-<a id="installation"></a>
-
-## 🚀 Installation
-
-You need **Git**, **Docker with Docker Compose**, and **Python 3**. Start Docker before continuing. Docker builds the frontend and backend and includes Poppler; a host Go, Node, or model installation is unnecessary for this route.
-
-### 1. 📥 Get the code
+Install **Git**, **Python 3** and **Docker with Compose**. Start Docker, then run the following commands in a terminal.
 
 ```sh
 git clone https://github.com/timGalk/renalsafe.git
 cd renalsafe
-```
-
-Already have a checkout? Run the remaining commands from its root directory.
-
-### 2. ⚙️ Create local configuration
-
-```sh
 python3 scripts/bootstrap-local.py
-```
-
-This creates `.env` and private credentials under `.local/`. Run it once on a fresh checkout. It refuses to overwrite existing configuration; keep those files when upgrading.
-
-For optional AI providers and demo sign-in, copy the settings you need from [.env.example](.env.example) into the generated `.env`.
-
-### 3. ▶️ Build and start
-
-```sh
 docker compose up -d --build
 ```
 
-The first build downloads dependencies and container images. The application applies database migrations automatically.
+Bootstrap creates private credentials in `.env` and `.local/` once per checkout. If you already have these files, skip bootstrap. Docker builds the frontend and backend, installs Poppler and starts PostgreSQL. The application applies migrations at startup.
 
-Open **[RenalSafe → http://127.0.0.1:8080](http://127.0.0.1:8080)** and complete first sign-in below.
+**Try it without an account or API key.** Open the [fictional prescription demo](http://127.0.0.1:8080/demo.html), select **Try the fictional prescription check without signing in**, then **Check prescription**. Under **Edit patient and prescription**, change the creatinine value and repeat the check. This demo uses fictional rules and saves no patient records.
 
-<a id="first-sign-in"></a>
+## First sign-in
 
-## 🔑 First sign-in
+For the full [workspace](http://127.0.0.1:8080), choose a local demonstration or create a staff account.
 
-### Create your administrator account
+### Local demonstration
 
-With the application running:
+On an isolated machine, enable quick sign-in for the three staff roles. Anyone who can reach the application can use these roles, including administrator access.
+
+```sh
+RENALSAFE_DEMO_LOGIN=true docker compose up -d --build
+```
+
+1. Open [Sign in](http://127.0.0.1:8080/login) and select **Demo as physician**.
+2. Load the synthetic example if the form is empty. Select **Calculate and save assessment**.
+3. Open **Medicines and sources** in the saved result and inspect the cited passage. On a fresh installation the candidate rule is pending, so the expected result is **Manual review required**.
+
+To disable quick sign-in, run `RENALSAFE_DEMO_LOGIN=false docker compose up -d`. This revokes demo sessions and retains saved synthetic records. See the [walkthrough](docs/demo-guide.md) for pharmacist review and the two-drug example.
+
+### Staff accounts
+
+Create the first administrator while the application is running.
 
 ```sh
 python3 scripts/setup-accounts.py workspace-admin --role admin \
   --output .local/workspace-admin-activation.json
 ```
 
-1. Open `.local/workspace-admin-activation.json` locally to read the username and activation secret.
-2. Open **[Activate or reset an account](http://127.0.0.1:8080/activate)**, enter those details, and choose a password of at least 15 characters.
-3. **[Sign in](http://127.0.0.1:8080/login)**, then use **Staff accounts** to create physician and pharmacist accounts.
+Open the output file privately. Enter its username and one-time secret on the [activation page](http://127.0.0.1:8080/activate) and choose a password of at least 15 characters. The secret expires after 30 minutes. Sign in and open **Staff accounts** to create physician and pharmacist accounts. See [account recovery](docs/accounts.md) if activation expires.
 
-Activation secrets expire after 30 minutes and work once. Keep the activation file private. See [account setup and recovery](docs/accounts.md) if activation expires or the account already exists.
+## Architecture
 
-<details>
-<summary><strong>🎮 Just exploring? Enable demo sign-in</strong></summary>
+The React workspace and Go API share one origin. PostgreSQL stores versioned source documents, rules, synthetic cases and assessment history. Each saved assessment retains the inputs and knowledge snapshot needed for replay.
 
-For an isolated local demonstration with synthetic data:
-
-```sh
-RENALSAFE_DEMO_LOGIN=true docker compose up -d --build
+```mermaid
+flowchart TD
+    Source["Polish product document (ChPL)"] -->|Manual entry| Candidate["Pending rule with source quotation"]
+    Source -. Optional LLM extraction .-> Draft["Suggested rule"]
+    Draft -->|Save for review| Candidate
+    Candidate --> Review{"Pharmacist approval"}
+    Review -->|Approved| Rules["Approved rules"]
+    Patient["Synthetic case and laboratory results"] --> Engine["Go decision engine"]
+    Rules --> Engine
+    Engine -->|Eligible match| Match["Rule matched with citation"]
+    Engine -->|No eligible match| Manual["Manual review required"]
 ```
 
-The login page offers quick sign-in as physician, pharmacist, or administrator. Anyone with access to this demo can use these roles, including administrator privileges.
+### Optional LLM extraction
 
-To turn it off, run `docker compose up -d` without the variable. If you saved it in `.env`, remove it or set it to `false` first. Restarting with demo sign-in disabled revokes demo sessions; synthetic demo records remain.
+A pharmacist can prepare a rule manually or use **Documents → Extract rule suggestions**. To enable suggestions, add provider settings from [.env.example](.env.example) to the generated `.env`, then run `docker compose up -d --build`.
+
+The [extraction guide](docs/online-extraction-guide.md) covers OpenAI and NVIDIA configuration. The provider receives selected public product text and product context. Patient records stay local. The model cannot approve a rule or change a saved assessment.
+
+## Experiments
+
+The [hosted model comparison](experiments/modal-comparison/README.md) tested nine models on seven Polish Summaries of Product Characteristics (ChPL), with three requests per model and document. Both validators scored the same **189 responses**.
+
+| Validator | Responses accepted | Acceptance rate |
+| --- | ---: | ---: |
+| Application validator (v1) | 77 / 189 | 40.7% |
+| Experimental validator (v2) | 107 / 189 | 56.6% |
+
+The experimental validator also recognises ranges written in words and descending order. These figures measure how often responses passed software checks. Clinical accuracy remains unverified.
+
+[Methods](experiments/modal-comparison/report/METHODS.md) · [Full report](experiments/modal-comparison/report/REPORT.md) · [Request data (CSV)](experiments/modal-comparison/report/runs.csv) · [Reproduce scores offline](experiments/modal-comparison/results/README.md) · [All experiments](experiments/README.md)
+
+## Developer resources
+
+| Task | Resources |
+| --- | --- |
+| Explore the code | [Architecture and repository layout](docs/architecture.md) · [Go backend](core/) · [React frontend](web/) · [OpenAPI contract](api/openapi.json) |
+| Build and test | [Development guide](docs/development.md) · [Scripts](scripts/README.md) · [CI workflow](.github/workflows/core.yml) |
+| Inspect the evidence | [Calculator references](docs/calculator-sources.md) · [Source documents](docs/polish-chpl-acquisition.md) · [Synthetic cases](docs/user-cases-and-logic-review.md) |
+| Review limitations | [Software verification](docs/release-evidence.md) · [Clinical review](docs/clinical-review.md) |
+| Maintain a local installation | [Staff accounts](docs/accounts.md) · [Backup and recovery](docs/release-recovery.md) |
+
+<details>
+<summary>Common Docker Compose commands</summary>
+
+| Task | Command |
+| --- | --- |
+| Check services | `docker compose ps` |
+| Read recent application logs | `docker compose logs --tail=100 core` |
+| Stop or resume services | `docker compose stop` or `docker compose start` |
+| Rebuild after code changes | `docker compose up -d --build` |
+
+The database volume persists across restarts. Keep `.env` and `.local/` private and back up the database before upgrading.
 
 </details>
 
-<a id="try-the-workspace"></a>
+## Authorship
 
-## 🧭 Try the workspace
-
-- 🩺 **Physician:** open **Patients**, create a fictional case, add a creatinine observation, and start an assessment. Use **Saved results** to reopen, replay, or export it.
-- 💊 **Pharmacist:** inspect source documents, prepare PENDING candidates, and review complete source evidence before any approval.
-- 🛡️ **Administrator:** manage staff accounts and inspect system status and audit history.
-
-For a prepared example, run `python3 scripts/demo-two-drugs.py` and follow the [two-drug demonstration](docs/demo-guide.md). It imports the pinned sources and saves synthetic assessments without creating or approving clinical rules.
-
-The isolated **[fictional teaching demo](http://127.0.0.1:8080/demo.html)** also shows engine behavior without signing in.
-
-<a id="everyday-commands"></a>
-
-## ⌨️ Everyday commands
-
-| Task | Command |
-|---|---|
-| Check services | `docker compose ps` |
-| Read application logs | `docker compose logs --tail=100 core` |
-| Stop | `docker compose stop` |
-| Resume | `docker compose up -d` |
-| Rebuild after code changes | `docker compose up -d --build` |
-
-Data survives container restarts in the database volume. Keep `.env` and `.local/`, and follow the [backup and recovery guide](docs/release-recovery.md) before upgrading or restoring data. Removing the database volume deletes saved history.
-
-<a id="optional-ai-extraction"></a>
-
-## 🤖 Optional AI extraction
-
-The application works without an API key. To enable online extraction, add your key to the ignored local `.env` file:
-
-```dotenv
-OPENAI_API_KEY=your-api-key
-```
-
-Rebuild with `docker compose up -d --build`, then open **Documents → Extract rule suggestions** as a pharmacist or administrator. The default OpenAI model is `gpt-5.4-mini`; NVIDIA configuration and model overrides are in the [extraction guide](docs/online-extraction-guide.md).
-
-Only selected public source content and product context go to the configured provider. Patient records are excluded. Suggestions become PENDING candidates only through explicit saves; pharmacist approval stays separate.
-
-<a id="repository-map"></a>
-
-## 🗂️ Repository map
-
-```text
-RenalSafe/
-├── core/          Go decision engine, API, database migrations, and CLI
-├── web/           React / TypeScript workspace
-├── api/           Generated OpenAPI contract
-├── data/          Pinned source documents and synthetic fixtures
-├── scripts/       Setup, demonstrations, checks, and recovery tools
-├── docs/          User, developer, and evaluation guides
-├── experiments/   Standalone model-comparison notebooks and source
-├── .planning/     Roadmap, phase records, and historical research
-└── compose.yaml   Local application and database services
-```
-
-Local credentials, backups, generated reports, dependencies, and browser builds are ignored by Git. The [architecture guide](docs/architecture.md) explains the database and component boundaries.
-
-<a id="learn-more"></a>
-
-## 📚 Learn more
-
-| Guide | Contents |
-|---|---|
-| [Documentation index](docs/README.md) | All current guides |
-| [Development](docs/development.md) | Host builds, tests, API regeneration, embeddings, and offline CLI |
-| [Workspace](docs/final-workspace.md) | Pages, permissions, and role workflows |
-| [Clinical boundaries](docs/clinical-review.md) | Review requirements, calculator scope, and limitations |
-| [Release and recovery](docs/release-recovery.md) | Installation, migrations, backups, and recovery |
-| [Evidence and remaining work](docs/release-evidence.md) | Executed checks and independent validation still needed |
-| [Paired model experiment](experiments/model-comparison-v2/README.md) | ChPL pilot, annotation, and comparison protocol |
-| [Experiments](experiments/README.md) | All model experiments, including the hosted-model comparison and its results |
-
-Clinical validation, independently labeled model evaluation, and harder PDF / OCR fidelity remain open. See the [roadmap](.planning/ROADMAP.md) for project progress.
+**Tsimur Halkin** developed RenalSafe as an engineering thesis project at Wrocław University of Science and Technology. [Authorship and LLM assistance](AUTHORSHIP.md) describes the author’s contribution and the use of OpenAI Codex (Astra and Sol) and Anthropic Claude Code (Claude Opus 5.5).

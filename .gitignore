@@ -14,5 +14,8 @@ __pycache__/
 web/node_modules/
 core/internal/httpapi/web/dist/
 
-# Extracted notebook results (keep source datasets under experiments/).
+# Local planning, earlier notebook experiments and extracted results.
+/.planning/
+/experiments/model-comparison/
+/experiments/model-comparison-v2/
 /renalsafe-synthetic-v1/

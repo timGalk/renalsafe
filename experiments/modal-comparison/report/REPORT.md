@@ -321,9 +321,7 @@ gold-label template, production-model baseline. Remaining budget: 19.46 USD.
 
 ## 10. Repository layout
 
-Repository: github.com/timGalk/renalsafe, branch `experiment/modal-model-comparison`,
-not merged into `main`. On 28 November 2026 the branch history was rewritten once
-(commit `bc7d06a`) so that the raw results are stored only in compressed form.
+The [RenalSafe repository](https://github.com/timGalk/renalsafe) includes the comparison code, reports and compressed archive of the original runs.
 
 ```
 renalsafe/
@@ -334,19 +332,17 @@ renalsafe/
 ├── data/sources/pl-2026-11-09/        pinned ChPL PDFs, extracted text and manifest
 └── experiments/
     ├── README.md                      index of all experiments, status and results
-    ├── modal-comparison/              THIS experiment
-    │   ├── README.md                  layout and how to run
-    │   ├── run.py, test_run.py        runner (requests, scoring, reports, budget) and offline tests
-    │   ├── documents.json             the 7 documents and their declared product context
-    │   ├── models.example.json        model configuration template (real one is private)
-    │   ├── report/                    REPORT.md (this file), METHODS.md, runs.csv
-    │   ├── results/
-    │   │   ├── README.md              what is in the archive; how to reproduce
-    │   │   ├── generated-report.md    harness-generated tables for all nine models
-    │   │   └── runs.tar.xz            all 191 requests, unmodified (1.9 MB; 30 MB unpacked)
-    │   └── gold/                      blind gold-label template, guide, format checker
-    ├── model-comparison-v2/           earlier local Qwen/MedGemma notebook experiment
-    └── model-comparison/              superseded first notebook harness
+    └── modal-comparison/              THIS experiment
+        ├── README.md                  layout and how to run
+        ├── run.py, test_run.py        runner (requests, scoring, reports, budget) and offline tests
+        ├── documents.json             the 7 documents and their declared product context
+        ├── models.example.json        model configuration template (real one is private)
+        ├── report/                    REPORT.md (this file), METHODS.md, runs.csv
+        ├── results/
+        │   ├── README.md              what is in the archive; how to reproduce
+        │   ├── generated-report.md    harness-generated tables for all nine models
+        │   └── runs.tar.xz            all 191 requests, unmodified (1.9 MB; 30 MB unpacked)
+        └── gold/                      blind gold-label template, guide, format checker
 ```
 
 | Path | Contents |

@@ -13,7 +13,7 @@ Use fictional patient data for this walkthrough. Follow the [installation instru
 
 For a saved assessment with multiple medicine contexts, **AI source review** offers **Generate AI summary**. The configured extraction provider flags possible source conflicts, applicability limits or warnings from current public medicine labels. It receives selected text from sections 4.2–4.5 and 5.2 with the product context. The model selects numbered excerpts and the application displays their original text, source and page. The summary is a separate, temporary reading aid.
 
-Current acceptance evidence and limits are in [release-evidence.md](release-evidence.md); dated pre-React checks are in [.planning/history](../.planning/history/README.md).
+See [release evidence](release-evidence.md) for the checks performed and their limitations.
 
 ## Two-drug source-grounded example
 
@@ -34,7 +34,7 @@ Then open http://127.0.0.1:8080/assess/new?example=two-drugs and sign in as a ph
 | Missing weight | CrCl unavailable; `CG_WEIGHT_REQUIRED` |
 | Creatinine bounds 2.6–3.0 mg/dL | CrCl interval about 23.33333–26.92308 mL/min |
 
-Without applicable approved rules, both medicine results require manual review and provide no action/dose. The script supplies fresh assessment/sample timestamps; `data/demo-two-drugs.json` preserves the fixed fixture. Source queries such as Polish `nerek` retain each product's scope. Reports are written to ignored `outputs/two-drug-demo/`; pinned sources are in `data/sources/pl-2026-10-23/manifest.json`. The [original dated run](../.planning/history/two-drug-demo-2026-10-23.md) retains its actual measurements and historical execution limitations.
+Without applicable approved rules, both medicine results require manual review and provide no action/dose. The script supplies fresh assessment/sample timestamps; `data/demo-two-drugs.json` preserves the fixed fixture. Source queries such as Polish `nerek` retain each product's scope. Reports are written to ignored `outputs/two-drug-demo/`; pinned sources are in `data/sources/pl-2026-10-23/manifest.json`.
 
 ## Isolated decision-engine teaching mode
 

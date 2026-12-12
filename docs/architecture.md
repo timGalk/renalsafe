@@ -28,7 +28,6 @@ flowchart LR
 | `data/` | Pinned source PDFs/text/manifests and synthetic request/evaluation fixtures |
 | `scripts/` | Bootstrap, account setup, demonstrations, evaluations, browser tests and release/recovery tools |
 | `docs/` | Current guides, design rationale and thesis-facing release evidence |
-| `.planning/` | Roadmap, requirements, phase contracts/summaries and dated history |
 | `.local/`, `outputs/`, `work/` | Ignored private configuration/backups, generated reports and local scratch work |
 
 `web/node_modules/` and `core/internal/httpapi/web/dist/` are generated and ignored. Build React assets before host Go checks; Docker handles this ordering. Generated OpenAPI/client types are intentionally tracked so contract drift is reviewable.

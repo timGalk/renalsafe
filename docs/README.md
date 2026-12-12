@@ -14,7 +14,7 @@ For a first test, follow the [installation instructions](../README.md#installati
 
 - [Clinical review checklist](clinical-review.md) describes the pending rule and what a pharmacist needs to verify. [The synthetic case guide](user-cases-and-logic-review.md) describes the 39 fictional scenarios and their expected software behavior.
 - [Calculator references](calculator-sources.md) and [Polish ChPL source records](polish-chpl-acquisition.md) document the equations and source documents used in the prototype.
-- [Retrieval evaluation](evaluation-guide.md) covers the baseline and independent labels. The [model comparison guide](../experiments/model-comparison-v2/README.md) covers the paired experiments and ChPL pilot.
+- [Retrieval evaluation](evaluation-guide.md) covers the baseline and independent labels. The [hosted model comparison](../experiments/modal-comparison/report/REPORT.md) covers extraction from seven ChPL documents. See the [archived runs](../experiments/modal-comparison/results/README.md) to reproduce the scores offline.
 
 ### Development and operations
 
@@ -24,5 +24,4 @@ For a first test, follow the [installation instructions](../README.md#installati
 ## Decisions and historical evidence
 
 - [Architecture decision ADR-002](ADR-002-main-system.md) explains the original API and retrieval design. The current interface uses React.
-- [Project roadmap](../.planning/ROADMAP.md) and [historical records](../.planning/history/README.md) track phases and dated verification, including the [earlier local-model research](../.planning/history/local-extraction-research-2026-11-05.md).
 - [Thesis materials manifest](materials-manifest.json) lists checksums for the original design files stored in the sibling thesis project.
